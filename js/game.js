@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=5';
-import { createMusic } from './music.js?v=5';
+import { HINTS, decodeHint } from './hints.js?v=6';
+import { createMusic } from './music.js?v=6';
 
 // =====================================================================
 // 設定
@@ -1034,6 +1034,7 @@ function toast(html, ms = 2600) {
 function playerSpeed() { return 16 + 2 * countAll() + (save.train | 0); }
 function updateHUD() {
   const n = countFive();
+  $('resetBtn3').classList.toggle('hidden', !save.got[5]);
   $('eggs').innerHTML = save.got[5] ? '🌈 ぜんぶクリア！' : divineMode() ? (save.boss === 2 ? '✨ ディバイン・プレゼントを手に入れよう！' : save.sword ? '⚔️ ブラック・サンタをたおせ！' : save.boss ? '📢 陣地の左の剣士に会いに行こう' : '✨ 奥のエリアへ行こう…！') : `🎁 ${n} / 5`;
   const slow = player.carrying ? '<span class="slow">🐢 プレゼントが重い！</span>' : '';
   const sp = player.carrying ? Math.round(playerSpeed() * player.carrying.def.carry) : playerSpeed();
@@ -1045,17 +1046,17 @@ function rarBadge(el, def) {
   el.style.background = def.divine ? '' : def.css;
 }
 let modalOpen = false;
-function showHint(idx, onClose) {
+function showHint(idx, onClose, again = false) {
   const def = EGG_DEFS[idx];
   modalOpen = true;
   rarBadge($('hmRar'), def);
   $('hmPet').textContent = def.emoji;
   $('hintCard').classList.toggle('divine', !!def.divine);
   if (def.divine) {
-    $('hmTitle').innerHTML = `<span class="rainbow-text">ディバイン・プレゼントから<br>${def.petName}が出てきた！</span>`;
+    $('hmTitle').innerHTML = again ? `<span class="rainbow-text">${def.petName}がおしえてくれたよ！</span>` : `<span class="rainbow-text">ディバイン・プレゼントから<br>${def.petName}が出てきた！</span>`;
     $('hmLbl').textContent = '🎄 本物のメインプレゼントのありか';
   } else {
-    $('hmTitle').textContent = `プレゼントから${def.petName}が出てきた！`;
+    $('hmTitle').textContent = again ? `${def.petName}がおしえてくれたよ！` : `プレゼントから${def.petName}が出てきた！`;
     $('hmLbl').textContent = `🗺️ 本物のプレゼントのありか（${idx + 1}こめ）`;
   }
   $('hmText').textContent = decodeHint(HINTS[idx]);
@@ -2205,17 +2206,23 @@ function update(dt) {
   }
   const rankNear = !near && canAct && canRankUp() && distXZ(pp, TM) < 4.5;
   const crowNear = !near && !rankNear && canAct && crow.g.visible && distXZ(pp, crow.g.position) < 4.2;
-  if (near || rankNear || crowNear) {
-    const key = near || (rankNear ? 'rank' : 'crow');
+  // 出てきたキャラクターに重なると、プレゼントのありかをもう一度見られる
+  let petNear = null;
+  if (!near && !rankNear && !crowNear && canAct) {
+    let best = 2.0;
+    for (const p of pets) { const d = distXZ(pp, p.g.position); if (d < best) { best = d; petNear = p; } }
+  }
+  if (near || rankNear || crowNear || petNear) {
+    const key = near || petNear || (rankNear ? 'rank' : 'crow');
     if (!stealing || stealing.egg !== key) {
       stealing = { egg: key, t: 0 };
       const dv = near && near.def.divine;
-      $('promptIcon').textContent = dv ? '✨' : near ? '✋' : rankNear ? '⬆️' : '💬';
-      $('promptLabel').innerHTML = (dv ? '手に入れる' : near ? '盗む' : rankNear ? 'ランクアップ' : '話しかける') + '<small>長おし（E）</small>';
+      $('promptIcon').textContent = dv ? '✨' : near ? '✋' : rankNear ? '⬆️' : petNear ? '🗺️' : '💬';
+      $('promptLabel').innerHTML = (dv ? '手に入れる' : near ? '盗む' : rankNear ? 'ランクアップ' : petNear ? 'ありかを見る' : '話しかける') + '<small>長おし（E）</small>';
     }
-    const need = near ? 0.8 : rankNear ? 0.4 : 0.25;
+    const need = near ? 0.8 : rankNear ? 0.4 : petNear ? 0.2 : 0.25;
     if (stealHeld) stealing.t += dt; else stealing.t = Math.max(0, stealing.t - dt * 2);
-    const v = near ? near.root.position.clone() : rankNear ? new THREE.Vector3(TM.x, 2, TM.z) : crow.g.position.clone().setY(2.5);
+    const v = near ? near.root.position.clone() : rankNear ? new THREE.Vector3(TM.x, 2, TM.z) : petNear ? petNear.g.position.clone().setY(1.5) : crow.g.position.clone().setY(2.5);
     v.y += 0.5; v.project(camera);
     const sx = Math.min(window.innerWidth - 230, Math.max(10, (v.x + 1) / 2 * window.innerWidth + 50));
     const sy2 = Math.min(window.innerHeight - 60, Math.max(60, (1 - v.y) / 2 * window.innerHeight));
@@ -2224,7 +2231,7 @@ function update(dt) {
     promptEl.style.setProperty('--p', Math.min(1, stealing.t / need));
     if (stealing.t >= need) {
       stealHeld = false; promptEl.classList.add('hidden'); stealing = null;
-      if (near) pickUp(near); else if (rankNear) rankUp(); else talkCrow();
+      if (near) pickUp(near); else if (rankNear) rankUp(); else if (petNear) showHint(petNear.idx, null, true); else talkCrow();
     }
   } else {
     stealing = null;
@@ -2350,4 +2357,4 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // テスト用（ブラウザのコンソールから操作できるように）
-window.__game = { music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
+window.__game = { pets, music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };

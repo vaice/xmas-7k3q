@@ -18,7 +18,8 @@
   .pill { background: rgba(0,0,0,.45); border: 3px solid rgba(255,255,255,.85); border-radius: 16px; padding: 8px 14px; font-weight: 900; font-size: 22px; margin-bottom: 8px; display: inline-block; }
   #speed .num { color: #7dffb0; }
   #speed .slow { color: #ffb36b; font-size: 16px; margin-left: 6px; }
-  #bookBtn, #bgmBtn { pointer-events: auto; }
+  #bookBtn, #bgmBtn, #resetBtn3 { pointer-events: auto; }
+  .hudCol { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
   .hudBtns { display: flex; gap: 10px; align-items: flex-start; }
   #bgmBtn { padding: 10px 14px; }
   .btn { font-family: inherit; font-weight: 900; font-size: 22px; color: #fff; border: 3px solid #fff; border-radius: 16px; padding: 10px 18px;
@@ -145,7 +146,10 @@
   </div>
   <div class="hudBtns">
     <button class="btn blue outline" id="bgmBtn" aria-label="BGM オン/オフ">🎵</button>
-    <button class="btn blue outline" id="bookBtn">📖 ヒント帳</button>
+    <div class="hudCol">
+      <button class="btn blue outline" id="bookBtn">📖 ヒント帳</button>
+      <button class="btn gray outline hidden resetBtn" id="resetBtn3" style="font-size:16px;padding:6px 12px">🔄 最初から遊ぶ</button>
+    </div>
   </div>
 </div>
 <div id="toast" class="outline"></div>
@@ -210,6 +214,6 @@
   </div>
 </div>
 
-<script type="module" src="js/game.js?v=5"></script>
+<script type="module" src="js/game.js?v=6"></script>
 </body>
 </html>
