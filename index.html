@@ -72,6 +72,62 @@
   .book-row.locked { color: #aaa; }
   #bookList { max-height: 55vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 
+
+  /* ---------- ボス戦・演出 ---------- */
+  #bossHud { position: fixed; top: calc(env(safe-area-inset-top) + 14px); left: 50%; transform: translateX(-50%); width: min(420px, 42vw); z-index: 7; text-align: center; pointer-events: none; }
+  #bossName { font-weight: 900; font-size: 22px; color: #ff5252; margin-bottom: 4px; }
+  #bossHpTxt { color: #fff; font-size: 16px; margin-left: 6px; }
+  #bossBar { position: relative; height: 24px; border: 3px solid #fff; border-radius: 12px; background: rgba(0,0,0,.6); overflow: hidden; }
+  #bossFill { height: 100%; width: 100%; background: linear-gradient(90deg, #7b1fa2, #ff1744); transition: width .35s; }
+  #bossBar i { position: absolute; top: 0; bottom: 0; width: 3px; background: rgba(255,255,255,.75); }
+  #bossHud.inf #bossFill { background: repeating-linear-gradient(90deg, #311b92 0 20px, #ff1744 20px 40px); background-size: 40px 100%; animation: inf .5s linear infinite; }
+  #bossHud.inf #bossBar i { display: none; }
+  @keyframes inf { to { background-position: 40px 0; } }
+  #hearts { font-size: 26px; margin-top: 6px; letter-spacing: 2px; }
+  #flash { position: fixed; inset: 0; z-index: 27; pointer-events: none; opacity: 0; background: #fff; }
+  .lb { position: fixed; left: 0; right: 0; height: 9vh; background: #000; z-index: 21; transition: transform .5s; pointer-events: none; }
+  .lb.top { top: 0; transform: translateY(-100%); }
+  .lb.bot { bottom: 0; transform: translateY(100%); }
+  body.cine .lb { transform: none; }
+  body.cine #joy, body.cine #jumpBtn, body.cine #prompt, body.cine #hud, body.cine #bossHud, body.cine #danger { display: none !important; }
+  #cineCatch { position: fixed; inset: 0; z-index: 23; }
+  #dialog { position: fixed; left: 50%; bottom: calc(9vh + 14px); transform: translateX(-50%); width: min(880px, 94vw); z-index: 24; background: rgba(10,10,20,.9);
+            border: 4px solid #ffd54a; border-radius: 18px; padding: 14px 22px 18px; pointer-events: none; }
+  #dialog.evil { border-color: #ff1744; background: rgba(28,0,12,.92); box-shadow: 0 0 30px rgba(255,23,68,.5); }
+  #dialog.holy { border-color: #fff3b0; background: rgba(50,36,0,.88); box-shadow: 0 0 34px rgba(255,230,140,.7); }
+  #dialog.crow { border-color: #7fd3ff; }
+  #dlgName { display: inline-block; font-weight: 900; font-size: 20px; padding: 2px 12px; border-radius: 10px; background: #ffd54a; color: #3a2a00; margin-bottom: 6px; text-shadow: none; }
+  #dialog.evil #dlgName { background: #ff1744; color: #fff; }
+  #dialog.holy #dlgName { background: #fff3b0; }
+  #dialog.crow #dlgName { background: #7fd3ff; color: #00263a; }
+  #dlgText { font-size: 26px; font-weight: 900; line-height: 1.5; min-height: 2.6em; }
+  #dlgNext { position: absolute; right: 18px; bottom: 8px; font-size: 18px; animation: blink .8s infinite; }
+  #dialog.shake { animation: shk .07s infinite; }
+  @keyframes shk { 0% { transform: translate(-50%, 0); } 25% { transform: translate(calc(-50% + 5px), 2px); } 50% { transform: translate(calc(-50% - 4px), -2px); } 75% { transform: translate(calc(-50% + 2px), 3px); } }
+  @keyframes blink { 50% { opacity: 0; } }
+  #cutin { position: fixed; inset: 0; z-index: 26; pointer-events: none; display: flex; align-items: center; overflow: hidden; }
+  #cutin .band { position: relative; width: 140%; margin-left: -20%; height: 46vh; display: flex; align-items: center; justify-content: center; gap: 2vw;
+                 transform: rotate(-7deg) translateX(-110%); transition: transform .35s cubic-bezier(.2,1.3,.4,1); }
+  #cutin.show .band { transform: rotate(-7deg) translateX(0); }
+  #cutin.out .band { transform: rotate(-7deg) translateX(110%); transition: transform .3s ease-in; }
+  #cutin.evil .band { background: repeating-linear-gradient(100deg, transparent 0 18px, rgba(255,0,60,.35) 18px 22px), linear-gradient(#12000a, #4a001b 50%, #12000a);
+                      border-top: 6px solid #ff1744; border-bottom: 6px solid #ff1744; }
+  #cutin.holy .band { background: repeating-linear-gradient(100deg, transparent 0 18px, rgba(255,255,255,.55) 18px 22px), linear-gradient(#fff8d6, #ffcf33 50%, #fff8d6);
+                      border-top: 6px solid #fff; border-bottom: 6px solid #fff; }
+  #cutin.show.evil { animation: cshk .06s infinite; }
+  @keyframes cshk { 0% { transform: translate(0, 0); } 50% { transform: translate(6px, -4px); } }
+  #ciImg { height: 100%; }
+  #cutin.evil #ciImg { filter: drop-shadow(0 0 18px #ff1744); }
+  #cutin.holy #ciImg { filter: drop-shadow(0 0 24px #fff); }
+  #ciText { white-space: nowrap; font-size: min(4.6vw, 50px); font-weight: 900; line-height: 1.25; max-width: 56vw; }
+  #cutin.evil #ciText { color: #ff4d6d; }
+  #cutin.holy #ciText { color: #fff; text-shadow: 0 0 14px #ff9800, 0 3px 0 #7a4c00, 3px 0 0 #7a4c00, -3px 0 0 #7a4c00, 0 -3px 0 #7a4c00; }
+  #ciText .small { display: block; font-size: .45em; opacity: .9; }
+  #notify { position: fixed; top: calc(env(safe-area-inset-top) + 76px); right: 12px; width: min(440px, 82vw); z-index: 9; background: rgba(20,20,30,.93); border: 3px solid #ffd54a;
+            border-radius: 14px; padding: 12px 16px; transform: translateX(130%); transition: transform .45s cubic-bezier(.2,1.3,.4,1); pointer-events: none; }
+  #notify.show { transform: translateX(0); }
+  #nfTitle { font-weight: 900; font-size: 18px; color: #ffd54a; }
+  #nfText { font-size: 21px; font-weight: 700; line-height: 1.5; }
   .confetti { position: fixed; top: -20px; width: 12px; height: 18px; z-index: 30; pointer-events: none; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
 </style>
@@ -91,6 +147,17 @@
 <div id="joy"><div id="joyKnob"></div></div>
 <button id="jumpBtn" aria-label="ジャンプ">⬆</button>
 <div id="prompt" class="hidden outline"><div class="ring"><span id="promptIcon">✋</span></div><div id="promptLabel">盗む<small>長おし（E）</small></div></div>
+<div id="bossHud" class="hidden">
+  <div id="bossName" class="outline">😈 ブラック・サンタ<span id="bossHpTxt"></span></div>
+  <div id="bossBar"><div id="bossFill"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
+  <div id="hearts"></div>
+</div>
+<div id="notify"><div id="nfTitle"></div><div id="nfText"></div></div>
+<div class="lb top"></div><div class="lb bot"></div>
+<div id="cineCatch" class="hidden"></div>
+<div id="dialog" class="hidden"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼</div></div>
+<div id="cutin" class="hidden"><div class="band"><img id="ciImg" alt=""><div id="ciText" class="outline"></div></div></div>
+<div id="flash"></div>
 <div id="steal" class="outline">ぬすみ中…<div class="bar"><div class="fill"></div></div></div>
 
 <!-- スタート画面 -->
@@ -99,7 +166,7 @@
     <div class="big">😈🛷🎁</div>
     <h1>プレゼントを盗め！</h1>
     <p><b>Merry Christmas、慧！</b><br>悪い<b>ブラック・トナカイ</b>がプレゼントを守っているよ。<br>プレゼントを盗んで <b>けいの陣地</b> まで運ぶと、<br><b>本物のプレゼントのありか</b> がわかるぞ！</p>
-    <p style="font-size:18px">🕹️ 左がわで移動・右がわをドラッグでカメラ・2本指でズーム<br>⬆ ボタンでジャンプ、プレゼントの近くで「盗む」を長おし<br>😈 盗むとブラック・トナカイが目をさまして、陣地に入るまで追いかけてくる！<br>つかまるとプレゼントを取りかえされるぞ！<br>🏃 陣地の右上のランニングマシーンで足をきたえよう！<br>🔓 5こ全部盗むと、奥のエリアが開く…！？</p>
+    <p style="font-size:18px">🕹️ 左がわで移動・右がわをドラッグでカメラ・2本指でズーム<br>⬆ ボタンでジャンプ、プレゼントの近くで「盗む」を長おし<br>😈 盗むとブラック・トナカイが目をさまして、陣地に入るまで追いかけてくる！<br>つかまるとプレゼントを取りかえされるぞ！<br>🏃 陣地の右上のランニングマシーンで足をきたえよう！<br>🔓 5こ全部盗むと、奥のエリアが開く…！？ そこには……</p>
     <button class="btn red outline" id="startBtn" style="font-size:30px;padding:14px 40px">スタート！</button>
     <div><button class="btn gray outline hidden resetBtn" id="resetBtn1" style="margin-top:16px;font-size:18px;padding:8px 18px">🔄 最初から遊ぶ</button></div>
   </div>

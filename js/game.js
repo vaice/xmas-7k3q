@@ -79,7 +79,8 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa0c0, 1.3));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8aa0c0, 1.3);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.7);
 sun.position.set(18, 35, 14);
 sun.castShadow = true;
@@ -540,24 +541,32 @@ function evilEyes(parent, x, y, z, w = 0.16, h = 0.1) {
     e.position.set(sd * x, y, z); e.rotation.z = sd * -0.25; parent.add(e); // つり目
   }
 }
-function makeSanta() {
-  const s = makeBlocky({ skin: 0xb9aea6, shirt: 0x17171c, pants: 0x101014 });
-  box(1.16, 0.2, 0.64, 0x050505, 0, 1.2, 0, s.body);
-  box(0.3, 0.24, 0.05, 0xb71c1c, 0, 1.2, 0.33, s.body);
-  box(1.16, 0.15, 0.64, 0x7a0f0f, 0, 1.03, 0, s.body);
-  box(0.12, 0.7, 0.05, 0x7a0f0f, 0, 1.6, 0.31, s.body);
-  box(0.86, 0.5, 0.25, 0x3a3a42, 0, -0.3, 0.36, s.head);
-  box(0.6, 0.12, 0.08, 0x2a2a30, 0, -0.08, 0.47, s.head);
-  box(0.92, 0.2, 0.92, 0x7a0f0f, 0, 0.47, 0, s.head);
-  box(0.62, 0.08, 0.04, 0x111111, 0, 0.27, 0.43, s.head); // しかめたまゆ
-  evilEyes(s.head, 0.18, 0.1, 0.44);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.0, 12), mat(0x111116));
+function makeSanta(evil = true) {
+  const C = evil
+    ? { skin: 0xb9aea6, shirt: 0x17171c, pants: 0x101014, belt: 0x050505, buckle: 0xb71c1c, trim: 0x7a0f0f, beard: 0x3a3a42, mus: 0x2a2a30, hat: 0x111116 }
+    : { skin: 0xffd2a6, shirt: 0xd62828, pants: 0xb71c1c, belt: 0x1b1b1b, buckle: 0xffd54a, trim: 0xffffff, beard: 0xffffff, mus: 0xf0f0f0, hat: 0xd62828 };
+  const s = makeBlocky({ skin: C.skin, shirt: C.shirt, pants: C.pants });
+  box(1.16, 0.2, 0.64, C.belt, 0, 1.2, 0, s.body);
+  box(0.3, 0.24, 0.05, C.buckle, 0, 1.2, 0.33, s.body);
+  box(1.16, 0.15, 0.64, C.trim, 0, 1.03, 0, s.body);
+  box(0.12, 0.7, 0.05, C.trim, 0, 1.6, 0.31, s.body);
+  box(0.86, 0.5, 0.25, C.beard, 0, -0.3, 0.36, s.head);
+  box(0.6, 0.12, 0.08, C.mus, 0, -0.08, 0.47, s.head);
+  box(0.92, 0.2, 0.92, C.trim, 0, 0.47, 0, s.head);
+  if (evil) {
+    box(0.62, 0.08, 0.04, 0x111111, 0, 0.27, 0.43, s.head); // しかめたまゆ
+    evilEyes(s.head, 0.18, 0.1, 0.44);
+  } else {
+    box(0.16, 0.08, 0.03, 0xff9e9e, -0.3, -0.02, 0.42, s.head); box(0.16, 0.08, 0.03, 0xff9e9e, 0.3, -0.02, 0.42, s.head); // ほっぺ
+  }
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.0, 12), mat(C.hat));
   hat.position.set(0, 1.0, -0.05); hat.rotation.x = -0.25; hat.castShadow = true; s.head.add(hat);
-  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshStandardMaterial({ color: 0xb71c1c, emissive: 0x550000 }));
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), evil ? new THREE.MeshStandardMaterial({ color: 0xb71c1c, emissive: 0x550000 }) : mat(0xffffff));
   pom.position.set(0, 1.45, -0.2); s.head.add(pom);
   s.g.scale.setScalar(1.3);
-  const tag = textSprite('ブラック・サンタ', { px: 60, height: 0.75, color: '#ff3b3b', bg: 'rgba(0,0,0,0.75)' });
+  const tag = textSprite(evil ? 'ブラック・サンタ' : 'サンタ', evil ? { px: 60, height: 0.75, color: '#ff3b3b', bg: 'rgba(0,0,0,0.75)' } : { px: 60, height: 0.75, color: '#ffffff', bg: 'rgba(198,40,40,0.85)' });
   tag.position.y = 3.95; s.g.add(tag);
+  s.tag = tag;
   return s;
 }
 
@@ -987,6 +996,17 @@ const sfx = {
   divine: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.5, 'sine', 0.12, i * 0.13)),
   jump: () => tone(420, 0.15, 'square', 0.05, 0, 840),
   up: () => { tone(700, 0.1, 'sine', 0.1); tone(1050, 0.15, 'sine', 0.1, 0.08); },
+  swing: () => tone(1300, 0.13, 'triangle', 0.07, 0, 300),
+  hit: () => { tone(180, 0.18, 'square', 0.16, 0, 60); tone(1500, 0.1, 'sine', 0.1); },
+  slam: () => tone(130, 0.45, 'sawtooth', 0.18, 0, 40),
+  boom: () => { tone(90, 0.9, 'sawtooth', 0.2, 0, 30); tone(60, 1.2, 'square', 0.12, 0.05, 25); },
+  charge: (d = 1) => tone(80, d, 'sawtooth', 0.1, 0, 700),
+  grow: () => { for (let i = 0; i < 6; i++) tone(70 + i * 18, 0.5, 'sawtooth', 0.1, i * 0.35, 40); },
+  holy: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 1.6, 'sine', 0.08, i * 0.07)),
+  zap: () => tone(2200, 0.3, 'sine', 0.06, 0, 300),
+  notify: () => { tone(988, 0.12, 'sine', 0.1); tone(1319, 0.3, 'sine', 0.1, 0.12); },
+  scream: () => { for (let i = 0; i < 9; i++) tone(300 + Math.random() * 700, 0.13, 'sawtooth', 0.07, i * 0.1, 100 + Math.random() * 900); },
+  blip: v => tone(v === 'evil' ? 110 : v === 'crow' ? 260 : 620, 0.045, v === 'evil' ? 'sawtooth' : 'square', 0.03),
 };
 
 // =====================================================================
@@ -1003,7 +1023,7 @@ function toast(html, ms = 2600) {
 function playerSpeed() { return 16 + 2 * countAll() + (save.train | 0); }
 function updateHUD() {
   const n = countFive();
-  $('eggs').innerHTML = save.got[5] ? '🌈 ぜんぶクリア！' : divineMode() ? '✨ ディバイン・プレゼントを盗め！' : `🎁 ${n} / 5`;
+  $('eggs').innerHTML = save.got[5] ? '🌈 ぜんぶクリア！' : divineMode() ? (save.sword ? '⚔️ ブラック・サンタをたおせ！' : save.boss ? '📢 陣地の左の剣士に会いに行こう' : '✨ 奥のエリアへ行こう…！') : `🎁 ${n} / 5`;
   const slow = player.carrying ? '<span class="slow">🐢 プレゼントが重い！</span>' : '';
   const sp = player.carrying ? Math.round(playerSpeed() * player.carrying.def.carry) : playerSpeed();
   $('speed').innerHTML = `⚡ Speed <span class="num">${sp}</span>${slow}`;
@@ -1101,7 +1121,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   // それ以外 → カメラ（1本指で回転、2本指でズーム）
-  camPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  camPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
   pinchPrev = camPtrs.size === 2 ? span() : 0;
 });
 canvas.addEventListener('pointermove', e => {
@@ -1129,6 +1149,8 @@ const ptrUp = e => {
     knobEl.style.transform = 'translate(-50%, -50%)';
     return;
   }
+  const cp = camPtrs.get(e.pointerId);
+  if (cp && camPtrs.size === 1 && performance.now() - cp.t < 320 && Math.hypot(cp.x - cp.sx, cp.y - cp.sy) < 14) attack(); // タップで攻撃
   camPtrs.delete(e.pointerId);
   pinchPrev = camPtrs.size === 2 ? span() : 0;
 };
@@ -1139,6 +1161,8 @@ window.addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code === 'Space') { jumpQueued = true; e.preventDefault(); }
   if (e.code === 'KeyE') stealHeld = true;
+  if (e.code === 'KeyF' && !e.repeat) attack();
+  if (cine && !e.repeat && ['Space', 'Enter', 'KeyE'].includes(e.code)) advance();
 });
 window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyE') stealHeld = false; });
 window.addEventListener('blur', () => { keys.clear(); stealHeld = false; });
@@ -1271,7 +1295,716 @@ function spawnDivine() {
   sfx.divine();
   confetti(80);
   updateHUD();
-  toast('🔓 <b>奥のエリア</b>が開いた！<br><span style="font-size:22px">✨ ディバイン・プレゼントと 😈 ブラック・サンタがいるぞ！<br>寝ているけど、盗むと本気で追いかけてくる！</span>', 5500);
+  toast('🔓 <b>奥のエリア</b>が開いた！<br><span style="font-size:22px">✨ ディバイン・プレゼントの前で、😈 ブラック・サンタが眠っている……</span>', 5500);
+}
+
+// =====================================================================
+// ボス戦：ブラック・サンタ ／ さすらいの剣士クロウ ／ 聖剣
+// =====================================================================
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const BS = 'ブラック・サンタ', SANTA_N = 'サンタ', CROW_N = 'さすらいの剣士 クロウ';
+const EVIL = { theme: 'evil', voice: 'evil' }, HOLY = { theme: 'holy', voice: 'holy' }, CROW = { theme: 'crow', voice: 'crow' };
+
+// --- 時間で動かす小さなアニメ（ゲームのループで進む） ---
+const tweens = [];
+function tween(sec, fn = () => {}) { return new Promise(res => tweens.push({ t: 0, sec, fn, res })); }
+const wait = sec => tween(sec);
+function runTweens(dt) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const w = tweens[i];
+    w.t += dt;
+    const k = Math.min(1, w.t / w.sec);
+    w.fn(k, dt);
+    if (k >= 1) { tweens.splice(i, 1); w.res(); }
+  }
+}
+const smooth = k => k * k * (3 - 2 * k);
+
+// --- 演出モード（操作を止めて、カメラを動かす） ---
+let cine = false, cineCam = null, shake = 0;
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+function setCine(on) {
+  cine = on;
+  document.body.classList.toggle('cine', on);
+  playerTag.visible = !on;
+  $('cineCatch').classList.toggle('hidden', !on);
+  if (!on) cineCam = null;
+  joy = null; joyEl.classList.remove('on'); keys.clear(); stealHeld = false; camPtrs.clear();
+}
+function camShot(pos, look, snap = false) { cineCam = { pos: pos.clone(), look: look.clone(), snap }; }
+
+// --- セリフ ---
+let dlg = null;
+function say(name, text, opt = {}) {
+  return new Promise(res => {
+    const box = $('dialog');
+    box.className = 'outline ' + (opt.theme || '') + (opt.shake ? ' shake' : '');
+    $('dlgName').textContent = name;
+    const tx = $('dlgText'); tx.textContent = '';
+    const chars = [...text];
+    let i = 0;
+    const d = { done: false, res, timer: null, auto: null };
+    d.finish = () => {
+      clearInterval(d.timer);
+      tx.textContent = text; d.done = true;
+      d.auto = setTimeout(advance, opt.auto ?? (3800 + chars.length * 90));
+    };
+    d.timer = setInterval(() => {
+      tx.textContent += chars[i++];
+      if (i % 2 === 0) sfx.blip(opt.voice);
+      if (i >= chars.length) d.finish();
+    }, opt.speed ?? 42);
+    dlg = d;
+  });
+}
+function advance() {
+  const d = dlg;
+  if (!d) return;
+  if (!d.done) { d.finish(); return; }
+  clearTimeout(d.auto);
+  dlg = null;
+  $('dialog').className = 'hidden';
+  d.res();
+}
+$('cineCatch').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); advance(); });
+
+// --- カットイン ---
+let portraitR = null;
+function portrait(model, lookY = 2.7, dist = 5.2) {
+  try {
+    if (!portraitR) {
+      portraitR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      portraitR.setSize(512, 512);
+      portraitR.setClearColor(0x000000, 0);
+    }
+    const sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x555566, 2.2));
+    const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(2, 3, 5); sc.add(dl);
+    const c = model.g.clone(true);
+    c.position.set(0, 0, 0); c.rotation.set(0, 0.35, 0); c.scale.setScalar(1);
+    c.traverse(o => { if (o.isSprite || o.isLight) o.visible = false; });
+    sc.add(c);
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+    cam.position.set(0.9, lookY + 0.2, dist); cam.lookAt(0, lookY, 0);
+    portraitR.render(sc, cam);
+    return portraitR.domElement.toDataURL();
+  } catch (e) { return ''; }
+}
+function cutin(img, html, theme, ms = 2800) {
+  return new Promise(res => {
+    const c = $('cutin');
+    c.className = theme;
+    $('ciImg').src = img || '';
+    $('ciImg').style.display = img ? '' : 'none';
+    $('ciText').innerHTML = html;
+    void c.offsetWidth;
+    c.classList.add('show');
+    setTimeout(() => c.classList.add('out'), ms - 350);
+    setTimeout(() => { c.className = 'hidden'; res(); }, ms);
+  });
+}
+// --- 画面のフラッシュ・フェード ---
+function fade(color, to, sec) {
+  const f = $('flash');
+  f.style.background = color;
+  f.style.transition = `opacity ${sec}s`;
+  void f.offsetWidth;
+  f.style.opacity = to;
+  return new Promise(r => setTimeout(r, sec * 1000 + 30));
+}
+async function blink(color, sec = 0.25) { await fade(color, 0.85, 0.05); await fade(color, 0, sec); }
+// --- 通知（うわさ） ---
+function notify(title, html, ms = 9000) {
+  const n = $('notify');
+  $('nfTitle').textContent = title; $('nfText').innerHTML = html;
+  n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
+  sfx.notify();
+  clearTimeout(n._t); n._t = setTimeout(() => n.classList.remove('show'), ms);
+}
+
+// --- 空の色 ---
+const SKY_DAY = new THREE.Color(0x9fd3ff), SKY_DARK = new THREE.Color(0x1b0726);
+function setSky(k) {
+  scene.background.copy(SKY_DAY).lerp(SKY_DARK, k);
+  scene.fog.color.copy(scene.background);
+  hemi.intensity = 1.3 - 0.85 * k;
+  sun.intensity = 1.7 - 1.25 * k;
+}
+
+// --- 粒（火花・光） ---
+const parts = [];
+function burst(pos, color, n = 18, speed = 8, size = 0.8, life = 0.7, grav = 6) {
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    s.position.copy(pos); s.scale.setScalar(size); scene.add(s);
+    const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, r = Math.sqrt(1 - u * u);
+    const sp = speed * (0.4 + Math.random() * 0.6);
+    parts.push({ s, v: V3(Math.cos(a) * r * sp, Math.abs(u) * sp, Math.sin(a) * r * sp), t: 0, life: life * (0.6 + Math.random() * 0.6), size, grav });
+  }
+}
+function updateParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.t += dt;
+    p.v.y -= p.grav * dt;
+    p.s.position.addScaledVector(p.v, dt);
+    const k = 1 - p.t / p.life;
+    p.s.material.opacity = Math.max(0, k);
+    p.s.scale.setScalar(p.size * (0.5 + k * 0.5));
+    if (p.t >= p.life) { scene.remove(p.s); p.s.material.dispose(); parts.splice(i, 1); }
+  }
+}
+function popText(text, color, pos, height = 1.1) {
+  const s = textSprite(text, { px: 72, height, color, bg: null });
+  s.position.copy(pos); scene.add(s);
+  floaters.push({ s, t: 0 });
+}
+
+// --- 聖剣ホーリー・ノエル ---
+function makeHolySword() {
+  const g = new THREE.Group();
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xeaf8ff, emissive: 0x7fd8ff, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.2 });
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.8, 0.07), bladeMat); blade.position.y = 1.2; g.add(blade);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.155, 0.4, 4), bladeMat); tip.position.y = 2.3; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.45; g.add(tip);
+  box(0.8, 0.13, 0.18, 0xffd54a, 0, 0.28, 0, g);
+  box(0.16, 0.26, 0.2, 0xffd54a, -0.42, 0.36, 0, g); box(0.16, 0.26, 0.2, 0xffd54a, 0.42, 0.36, 0, g);
+  box(0.13, 0.48, 0.13, 0x5d4037, 0, 0, 0, g);
+  const gem = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xc2002f })); gem.position.set(0, 0.28, 0.1); g.add(gem);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat(0xffd54a)); pom.position.y = -0.27; g.add(pom);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0x9fe8ff, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.scale.set(1.1, 2.8, 1); glow.position.y = 1.25; g.add(glow);
+  g.userData.glow = glow;
+  return g;
+}
+const playerSword = makeHolySword();
+playerSword.scale.setScalar(0.85);
+playerSword.position.set(0, -0.28, 0.12);
+player.armR.add(playerSword);
+const swingArc = new THREE.Mesh(new THREE.RingGeometry(1.0, 3.4, 28, 1, Math.PI / 2, Math.PI * 0.75),
+  new THREE.MeshBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+swingArc.rotation.y = Math.PI / 2; swingArc.position.set(0.5, 1.6, 0.3);
+player.g.add(swingArc);
+player.swing = 0; player.atkCd = 0;
+
+// --- いいサンタ（羽・光の輪つき） ---
+function makeWings() {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1c4, emissiveIntensity: 0.8, side: THREE.DoubleSide });
+  const wings = [];
+  for (const sd of [-1, 1]) {
+    const w = new THREE.Group(); w.position.set(sd * 0.3, 1.95, -0.36); g.add(w);
+    for (let i = 0; i < 6; i++) {
+      const len = 1.3 + i * 0.42, a = 1.0 - i * 0.3;
+      const f = new THREE.Mesh(new THREE.BoxGeometry(len, 0.34, 0.06), m);
+      f.position.set(sd * Math.cos(a) * len / 2, Math.sin(a) * len / 2, 0); f.rotation.z = sd * a;
+      w.add(f);
+    }
+    w.userData.sd = sd; wings.push(w);
+  }
+  g.userData.wings = wings;
+  return g;
+}
+const goodSanta = makeSanta(false);
+const wings = makeWings(); goodSanta.body.add(wings); wings.scale.setScalar(0.001);
+const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.07, 8, 32), new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffc400, emissiveIntensity: 1.2 }));
+halo.rotation.x = Math.PI / 2; halo.position.y = 1.85; goodSanta.head.add(halo); halo.visible = false;
+const santaLight = new THREE.PointLight(0xffe7a0, 0, 16); santaLight.position.y = 3; goodSanta.g.add(santaLight);
+goodSanta.g.visible = false;
+
+// --- さすらいの剣士 クロウ ---
+function makeSwordsman() {
+  const s = makeBlocky({ skin: 0xffd2a6, shirt: 0x263238, pants: 0x1b1b1b });
+  box(1.16, 1.15, 0.12, 0x1c262b, 0, 0.8, -0.32, s.body);                 // コートのすそ
+  box(1.0, 0.26, 0.72, 0xd50000, 0, 2.12, 0, s.body);                      // 赤いマフラー
+  const tail = box(0.26, 1.0, 0.08, 0xd50000, 0.3, 1.65, -0.38, s.body); tail.rotation.z = -0.25;
+  box(0.74, 0.17, 0.05, 0x101010, 0, 0.1, 0.43, s.head);                   // サングラス
+  box(0.14, 0.05, 0.02, 0x8fd8ff, -0.2, 0.14, 0.46, s.head);
+  box(0.14, 0.05, 0.02, 0x8fd8ff, 0.2, 0.14, 0.46, s.head);
+  const hairMat = mat(0xeceff1);
+  [[0, 0.55, 0, 0, 0], [-0.28, 0.5, 0.05, 0, 0.5], [0.28, 0.5, 0.05, 0, -0.5], [-0.15, 0.48, -0.3, -0.6, 0.3], [0.15, 0.48, -0.3, -0.6, -0.3],
+   [0, 0.42, 0.33, 0.7, 0], [-0.38, 0.35, -0.2, -0.3, 0.9], [0.38, 0.35, -0.2, -0.3, -0.9]].forEach(([x, y, z, rx, rz]) => {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 5), hairMat);
+    c.position.set(x, y, z); c.rotation.set(rx, 0, rz); c.castShadow = true; s.head.add(c);
+  });
+  const sh = new THREE.Group(); sh.position.set(0, 1.6, -0.45); sh.rotation.z = 0.7; s.body.add(sh);
+  box(0.2, 2.0, 0.12, 0x3e2723, 0, 0, 0, sh); box(0.6, 0.12, 0.16, 0xffd54a, 0, 1.0, 0, sh); box(0.13, 0.5, 0.13, 0x5d4037, 0, 1.3, 0, sh);
+  const tag = textSprite(CROW_N, { px: 56, height: 0.75, color: '#8fe3ff', bg: 'rgba(0,0,0,0.75)' });
+  tag.position.y = 3.6; s.g.add(tag);
+  const ex = textSprite('！', { px: 110, height: 1.4, color: '#ffe066', bg: null });
+  ex.position.y = 4.7; s.g.add(ex);
+  s.ex = ex;
+  return s;
+}
+const crow = makeSwordsman();
+crow.g.position.set(-16, 0, 29);
+crow.g.rotation.y = Math.PI / 2;
+crow.g.visible = false;
+obstacles.push({ x: -16, z: 29, r: 0.9 });
+
+// --- ボス戦の道具 ---
+const BOSS_HP = 4, P_HP = 5;
+const boss = { active: false, phase: 1, hp: BOSS_HP, st: 'chase', t: 0, inv: 0 };
+let php = P_HP;
+const slamRing = new THREE.Mesh(new THREE.CircleGeometry(3.7, 40), new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.4, depthWrite: false }));
+slamRing.rotation.x = -Math.PI / 2; slamRing.visible = false; scene.add(slamRing);
+const slamEdge = new THREE.Mesh(new THREE.RingGeometry(3.45, 3.7, 40), new THREE.MeshBasicMaterial({ color: 0xff1744, side: THREE.DoubleSide }));
+slamEdge.position.z = 0.01; slamRing.add(slamEdge);
+const gateBarrier = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), new THREE.MeshBasicMaterial({ color: 0x8e24aa, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+gateBarrier.position.set(0, 3.5, WALL_Z - 0.7); gateBarrier.visible = false; scene.add(gateBarrier);
+
+function updateBossHUD() {
+  const on = boss.active;
+  $('bossHud').classList.toggle('hidden', !on);
+  if (!on) return;
+  const inf = boss.phase === 1;
+  $('bossHud').classList.toggle('inf', inf);
+  $('bossFill').style.width = inf ? '100%' : (boss.hp / BOSS_HP * 100) + '%';
+  $('bossHpTxt').textContent = inf ? 'HP ？？？' : `HP ${boss.hp} / ${BOSS_HP}`;
+  $('hearts').textContent = '❤️'.repeat(php) + '🖤'.repeat(P_HP - php);
+}
+function faceTo(obj, target) { obj.rotation.y = Math.atan2(target.x - obj.position.x, target.z - obj.position.z); }
+function santaToBed() {
+  santa.pos.copy(santa.bed);
+  santa.model.g.rotation.set(0, santa.bedRotY, 0);
+  santa.model.g.scale.setScalar(1.3);
+  santa.setPose(1);
+  santa.state = 'sleep';
+}
+
+async function startBoss() {
+  if (cine || boss.active) return;
+  setCine(true);
+  promptEl.classList.add('hidden');
+  const pp = player.g.position;
+  santa.state = 'boss';
+  camShot(V3(pp.x * 0.5 + 7, 5, pp.z + 6), V3(santa.pos.x, 1.8, santa.pos.z - 1));
+  sfx.alert();
+  shake = 0.3;
+  await tween(0.9, k => santa.setPose(1 - smooth(k)));
+  faceTo(santa.model.g, pp);
+  camShot(V3(santa.pos.x + 3.5, 3.6, santa.pos.z + 6.5), V3(santa.pos.x, 3, santa.pos.z));
+  if (!save.sword) {
+    await say(BS, '……だれだ。オレの眠りをじゃまするのは。', EVIL);
+    await say(BS, 'オレのプレゼントは、誰にも渡さない！！', { ...EVIL, shake: true });
+  } else {
+    await say(BS, 'またおまえか……ん！？ その剣は……まさか、聖剣ホーリー・ノエル！？', EVIL);
+    await say(BS, 'フン、関係ない！ オレのプレゼントは、誰にも渡さない！！', { ...EVIL, shake: true });
+  }
+  boss.active = true; boss.phase = save.sword ? 2 : 1; boss.hp = BOSS_HP; boss.st = 'chase'; boss.t = 0; boss.inv = 0;
+  php = P_HP;
+  gateBarrier.visible = true;
+  updateBossHUD();
+  setCine(false);
+  toast(boss.phase === 1 ? '😈 ブラック・サンタが攻撃してきた！' : '⚔️ ボス戦！ 画面をタップで攻撃！<br><span style="font-size:22px">赤い輪からにげて、スキをねらえ！</span>', 2800);
+}
+
+function updateBoss(dt) {
+  const pp = player.g.position, b = santa.pos, m = santa.model;
+  pp.z = Math.min(pp.z, -40.3);
+  boss.inv = Math.max(0, boss.inv - dt);
+  boss.t += dt;
+  const P1 = boss.phase === 1;
+  const d = distXZ(b, pp);
+  let moving = false, armsUp = false;
+  switch (boss.st) {
+    case 'chase':
+      if (d > 2.4) { santa.moveTo(pp, P1 ? 62 : 30, dt); moving = true; }
+      if (d < 3.0) { boss.st = 'windup'; boss.t = 0; slamRing.visible = true; sfx.charge(0.5); }
+      break;
+    case 'windup': {
+      armsUp = true;
+      faceTo(m.g, pp);
+      const need = P1 ? 0.35 : 0.85, k = Math.min(1, boss.t / need);
+      slamRing.position.set(b.x, 0.08, b.z);
+      slamRing.material.opacity = 0.15 + k * 0.45;
+      if (boss.t >= need) { slam(); boss.st = 'recover'; boss.t = 0; }
+      break;
+    }
+    case 'recover':
+      if (boss.t > (P1 ? 0.3 : 1.1)) boss.st = 'chase';
+      break;
+    case 'stun':
+      m.g.rotation.z = Math.sin(boss.t * 40) * 0.12 * (1 - boss.t / 0.6);
+      if (boss.t > 0.6) { boss.st = 'chase'; m.g.rotation.z = 0; }
+      break;
+  }
+  b.z = Math.min(b.z, -40.5);
+  collide(b, 0.9);
+  animateBlocky(m, moving, 14, dt, armsUp);
+}
+function slam() {
+  slamRing.visible = false;
+  shake = 0.6; sfx.slam();
+  burst(V3(santa.pos.x, 0.5, santa.pos.z), 0xb388ff, 22, 9, 1.0, 0.6, 4);
+  if (distXZ(santa.pos, player.g.position) < 3.7 && player.invuln <= 0) hurt(boss.phase === 1 ? 2 : 1);
+}
+function hurt(n) {
+  php = Math.max(0, php - n);
+  player.invuln = 1.1;
+  sfx.caught(); blink('#ff1744', 0.35);
+  const pp = player.g.position, b = santa.pos;
+  const dx = pp.x - b.x, dz = pp.z - b.z, dl = Math.hypot(dx, dz) || 1;
+  pp.x += dx / dl * 3.5; pp.z += dz / dl * 3.5; collide(pp, 0.6);
+  popText(`-${n} ❤️`, '#ff5252', V3(pp.x, 4.4, pp.z));
+  updateBossHUD();
+  if (php <= 0) defeat();
+}
+function attack() {
+  if (!started || cine || modalOpen || hatching || !save.sword || player.carrying || player.atkCd > 0) return;
+  player.swing = 0.28; player.atkCd = 0.36;
+  sfx.swing();
+  if (boss.active && boss.phase === 2) {
+    const d = distXZ(santa.pos, player.g.position);
+    if (d < 4.8) {
+      faceTo(player.g, santa.pos);
+      if (boss.inv <= 0) hitBoss();
+    }
+  }
+}
+function hitBoss() {
+  boss.hp--; boss.inv = 0.45; boss.st = 'stun'; boss.t = 0;
+  slamRing.visible = false;
+  const b = santa.pos, pp = player.g.position;
+  const dx = b.x - pp.x, dz = b.z - pp.z, dl = Math.hypot(dx, dz) || 1;
+  b.x += dx / dl * 2.5; b.z += dz / dl * 2.5;
+  sfx.hit(); shake = 0.4;
+  burst(V3(b.x, 2.5, b.z), 0xffffff, 16, 10, 0.9, 0.5, 2);
+  burst(V3(b.x, 2.5, b.z), 0x9fe8ff, 12, 7, 1.2, 0.6, 2);
+  popText(boss.hp > 0 ? 'HIT!' : 'FINISH!!', '#ffe066', V3(b.x, 5.5, b.z), 1.4);
+  updateBossHUD();
+  if (boss.hp <= 0) finale();
+}
+
+async function defeat() {
+  const P1 = boss.phase === 1;
+  boss.active = false; slamRing.visible = false;
+  setCine(true);
+  const pp = player.g.position;
+  camShot(V3(pp.x + 4, 4, pp.z + 6), V3(pp.x, 1, pp.z));
+  await tween(0.6, k => { player.g.rotation.z = smooth(k) * Math.PI / 2; });
+  await say(BS, P1 ? 'フハハハハ！ 攻撃の手段もないくせに、オレに勝てると思ったか！' : 'フン、まだまだだな！ 出なおしてこい！', EVIL);
+  await fade('#000', 1, 0.8);
+  player.g.rotation.set(0, Math.PI, 0);
+  pp.copy(SPAWN); player.invuln = 0; player.g.visible = true;
+  php = P_HP;
+  santaToBed();
+  gateBarrier.visible = false;
+  updateBossHUD();
+  setCine(false);
+  await fade('#000', 0, 0.8);
+  if (P1 && !save.boss) {
+    save.boss = 1; writeSave(); updateHUD();
+    toast(`${PLAYER_NAME}はやられてしまった……`, 2200);
+    await wait(2.4);
+    notify('📢 うわさ', `街の噂だ。<b>${CROW_N}</b> が<br>クリスマスタウンに戻ってきたぞ……！`);
+    crowAppear();
+  } else if (!save.sword) toast('📢 陣地の左にいる剣士クロウに話しかけよう！', 3000);
+  else toast('💪 もう一度いどもう！<br><span style="font-size:22px">赤い輪からにげて、攻撃のあとのスキをねらえ！</span>', 3200);
+}
+function crowAppear() {
+  crow.g.visible = true;
+  burst(V3(crow.g.position.x, 1.5, crow.g.position.z), 0xffffff, 26, 6, 1.2, 0.8, 2);
+}
+
+async function talkCrow() {
+  setCine(true);
+  const pp = player.g.position, cp = crow.g.position;
+  faceTo(crow.g, pp); faceTo(player.g, cp);
+  const mid = pp.clone().add(cp).multiplyScalar(0.5);
+  const dx = cp.x - pp.x, dz = cp.z - pp.z, dl = Math.hypot(dx, dz) || 1;
+  camShot(V3(mid.x - dz / dl * 7, 3.2, mid.z + dx / dl * 7), V3(mid.x, 2.2, mid.z));
+  if (!save.sword) {
+    await say(CROW_N, '……ほう。ブラック・サンタにやられたようだな、小さな勇者よ。', CROW);
+    await say(CROW_N, 'あいつはプレゼントをひとりじめしたくて、闇に心を食われちまったのさ。', CROW);
+    await say(CROW_N, '素手じゃあ、あいつには勝てない。……こいつを持っていけ。', CROW);
+    const sw = makeHolySword(); scene.add(sw);
+    const from = V3(cp.x, 2.2, cp.z), to = V3(pp.x, 3.2, pp.z);
+    sfx.holy();
+    await tween(1.6, k => {
+      const e = smooth(k);
+      sw.position.lerpVectors(from, to, e); sw.position.y += Math.sin(k * Math.PI) * 2.5;
+      sw.rotation.y = k * Math.PI * 6;
+      if (Math.random() < 0.5) burst(sw.position.clone().add(V3(0, 1.2, 0)), 0x9fe8ff, 1, 2, 0.7, 0.5, 0);
+    });
+    scene.remove(sw);
+    save.sword = true; writeSave();
+    playerSword.visible = true;
+    burst(V3(pp.x, 2.5, pp.z), 0xfff3b0, 30, 8, 1.1, 0.8, 2);
+    sfx.divine(); confetti(60);
+    toast('⚔️ 聖剣 <b>ホーリー・ノエル</b> を手に入れた！', 3000);
+    await wait(1.4);
+    await say(CROW_N, '聖剣ホーリー・ノエル。画面をタップすれば、それで斬れる。', CROW);
+    await say(CROW_N, 'あいつの攻撃のあとはスキだらけだ。4発叩きこめ。……行け、けい！', CROW);
+    setCine(false); updateHUD();
+    toast('⚔️ 画面をタップで攻撃！<br><span style="font-size:22px">（パソコンはクリックか Fキー）</span>', 3600);
+  } else {
+    await say(CROW_N, '赤い輪が出たら、すぐに離れろ。攻撃のあとのスキをねらえ。……行け、けい！', CROW);
+    setCine(false);
+  }
+}
+
+// --- 最終決戦の演出 ---
+function addHorns() {
+  const hm = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, emissive: 0x5a0010, emissiveIntensity: 0.8 });
+  for (const sd of [-1, 1]) {
+    const h = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.8, 8), hm);
+    h.position.set(sd * 0.42, 0.55, 0.05); h.rotation.z = -sd * 0.55; santa.model.head.add(h);
+  }
+  evilEyeMat.emissiveIntensity = 3;
+}
+let aura = null;
+function makeAura() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 36; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: i % 3 ? 0x9c27ff : 0xff1744, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    s.userData = { a: Math.random() * Math.PI * 2, r: 0.8 + Math.random() * 0.9, h: Math.random() * 4.2, sp: 0.6 + Math.random() * 1.2 };
+    s.scale.setScalar(0.9); g.add(s);
+  }
+  const l = new THREE.PointLight(0xff1744, 3, 40); l.position.y = 3; g.add(l);
+  scene.add(g);
+  return g;
+}
+function updateAura(dt) {
+  if (!aura) return;
+  aura.position.copy(santa.pos);
+  const sc = santa.model.g.scale.x;
+  aura.children.forEach(s => {
+    if (!s.isSprite) return;
+    const u = s.userData;
+    u.a += dt * u.sp; u.h = (u.h + dt * 1.5) % 4.4;
+    s.position.set(Math.cos(u.a) * u.r * sc, u.h * sc, Math.sin(u.a) * u.r * sc);
+    s.scale.setScalar(0.5 * sc);
+  });
+}
+const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true);
+function lightBeam(x, z, r) {
+  const m = new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0xfff3b0 : 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(beamGeo, m); beam.scale.set(r, 100, r); beam.position.set(x, 50, z); scene.add(beam);
+  const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  star.scale.setScalar(3.2); star.position.set(x, 70, z); scene.add(star);
+  let hit = false;
+  return tween(0.6, k => {
+    star.position.y = Math.max(1, 70 - 69 * Math.min(1, k * 1.8));
+    star.material.rotation += 0.3;
+    m.opacity = Math.sin(k * Math.PI) * 0.9;
+    const w = r * (0.3 + Math.sin(k * Math.PI));
+    beam.scale.x = beam.scale.z = w;
+    if (k > 0.55 && !hit) {
+      hit = true;
+      burst(V3(x, 1.5, z), 0xfff3b0, 10, 12, 1.4, 0.6, 3);
+      sfx.zap(); shake = Math.max(shake, 0.5);
+    }
+  }).then(() => { scene.remove(beam); scene.remove(star); m.dispose(); star.material.dispose(); });
+}
+
+async function finale() {
+  boss.active = false; slamRing.visible = false; updateBossHUD();
+  setCine(true);
+  const b = santa.pos, pp = player.g.position, sm = santa.model;
+  // 1. よろめいて、奇声
+  faceTo(sm.g, pp);
+  camShot(V3(b.x + 4, 3.4, b.z + 6.5), V3(b.x, 2.6, b.z));
+  await tween(1.0, k => { sm.g.rotation.z = Math.sin(k * 30) * 0.18 * (1 - k); });
+  await say(BS, 'グ……グググ……この、オレが……', EVIL);
+  shake = 0.6; sfx.scream();
+  await say(BS, 'ポギャッ！？ ンゴゴゴ……ピョロロロロ〜〜！！ ホンギャラバァァァァ！！', { ...EVIL, shake: true, speed: 30 });
+  // 2. 闇の力
+  sfx.grow();
+  addHorns();
+  aura = makeAura();
+  await tween(1.4, k => { setSky(smooth(k)); shake = 0.25; });
+  await fade('#000', 1, 0.3);
+  pp.set(2.5, 0, -46.5); player.g.rotation.set(0, Math.PI, 0);
+  b.set(0, 0, -67.5); sm.g.rotation.set(0, 0, 0);
+  sm.tag.visible = false;
+  animateBlocky(sm, false, 0, 1, false);
+  camShot(V3(-2.8, 3.0, -42.3), V3(0, 6, -66), true);
+  await fade('#000', 0, 0.3);
+  const evilImg = portrait(sm, 2.9, 5.6);
+  shake = 0.5;
+  await cutin(evilImg, '<span class="small">ブラック・サンタ</span>プレゼントは<br>僕のものだあああ！！', 'evil', 2800);
+  // 3. 巨大化
+  camShot(V3(-2.8, 2.2, -42.3), V3(0, 12, -66));
+  sfx.grow();
+  await tween(2.4, k => { sm.g.scale.setScalar(1.3 + smooth(k) * 3.9); shake = 0.5 + k * 0.5; if (Math.random() < 0.3) burst(V3((Math.random() - 0.5) * 8, 0.5, -67 + (Math.random() - 0.5) * 6), 0x9c27ff, 3, 6, 1.4, 0.8, 1); });
+  shake = 1.4; sfx.boom();
+  await say(BS, 'グハハハハハ！！ 見よ、この力ァ！！', { ...EVIL, shake: true });
+  await say(BS, '消えろォ！！ ブラック・サンタ・キャノン！！！', { ...EVIL, shake: true });
+  // 4. キャノン → サンタのバリア
+  camShot(V3(7, 4.5, -40.8), V3(0, 5.5, -58));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({ color: 0x07000d }));
+  const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xb000ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ballGlow.scale.setScalar(3.4); ball.add(ballGlow);
+  const from = V3(0, 7.6, -65.4);
+  ball.position.copy(from); ball.scale.setScalar(0.01); scene.add(ball);
+  sfx.charge(1.8);
+  await tween(1.8, k => {
+    ball.scale.setScalar(0.01 + smooth(k) * 2.1);
+    if (Math.random() < 0.6) { const a = Math.random() * 6.28; burst(V3(from.x + Math.cos(a) * 5, from.y + Math.sin(a) * 4, from.z + 2), 0x9c27ff, 1, 1, 1, 0.4, 0); }
+    shake = 0.2 + k * 0.3;
+  });
+  const dir = V3(b.x - pp.x, 0, b.z - pp.z).normalize();
+  const domeC = pp.clone().addScaledVector(dir, 1.1);
+  const contact = domeC.clone().addScaledVector(dir, 3.6 + 1.9); contact.y = 2.3;
+  const midP = from.clone().lerp(contact, 0.55);
+  sfx.boom();
+  await tween(0.55, k => { ball.position.lerpVectors(from, midP, k); });
+  // サンタ登場
+  goodSanta.g.visible = true;
+  goodSanta.g.position.copy(pp).addScaledVector(dir, 1.8);
+  goodSanta.g.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+  goodSanta.tag.visible = false;
+  blink('#ffffff', 0.4);
+  sfx.holy();
+  burst(V3(goodSanta.g.position.x, 2, goodSanta.g.position.z), 0xfff3b0, 30, 9, 1.2, 0.8, 2);
+  const domeMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+  const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(3.62, 2), new THREE.MeshBasicMaterial({ color: 0xffd54a, wireframe: true, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+  dome.add(wire); dome.position.copy(domeC); dome.position.y = 0; dome.scale.setScalar(0.01); scene.add(dome);
+  await tween(1.0, k => {
+    dome.scale.setScalar(Math.min(1, k * 3));
+    ball.position.lerpVectors(midP, contact, smooth(k));
+    goodSanta.armL.rotation.x = goodSanta.armR.rotation.x = -Math.PI * 0.55 * Math.min(1, k * 3);
+  });
+  sfx.boom();
+  await tween(1.2, k => {
+    ball.position.copy(contact).add(V3((Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0));
+    domeMat.opacity = 0.3 + Math.random() * 0.3;
+    shake = 0.8;
+    if (Math.random() < 0.6) burst(contact.clone().addScaledVector(dir, -1.6), Math.random() < 0.5 ? 0xb000ff : 0xfff3b0, 3, 9, 1.0, 0.5, 2);
+  });
+  scene.remove(ball);
+  burst(contact, 0xb000ff, 40, 14, 1.6, 0.9, 1);
+  burst(contact, 0xffffff, 20, 10, 1.2, 0.6, 1);
+  sfx.boom(); blink('#ffffff', 0.5); shake = 1.2;
+  await wait(0.6);
+  await tween(0.5, k => { dome.scale.setScalar(1 - k * 0.999); });
+  scene.remove(dome);
+  // 5. 台詞のかけあい
+  const sp = goodSanta.g.position;
+  camShot(V3(sp.x + dir.x * 6 + 1.5, 3.3, sp.z + dir.z * 6), V3(sp.x, 2.8, sp.z));
+  goodSanta.armL.rotation.x = goodSanta.armR.rotation.x = 0;
+  await say(SANTA_N, '哀れ……ブラック・サンタよ。プレゼントの闇に堕ちたか……', HOLY);
+  camShot(V3(-2.8, 2.2, -42.3), V3(0, 14, -67));
+  sfx.scream(); shake = 0.9;
+  await say(BS, 'サンタ、サンタ、サンタンサンタサンタサンタああああああ！！ また邪魔をするのかァァァ！！', { ...EVIL, shake: true, speed: 26 });
+  camShot(V3(sp.x - dir.x * 5 + 2.5, 3.0, sp.z - dir.z * 5), V3(sp.x, 2.6, sp.z));
+  await say(SANTA_N, `${PLAYER_NAME}、よくここまでがんばったね。……あとは、わたしに任せなさい。`, HOLY);
+  // 6. 羽が生える
+  camShot(V3(sp.x - dir.x * 7 + 3, 4.5, sp.z - dir.z * 7), V3(sp.x, 4.2, sp.z));
+  sfx.holy();
+  halo.visible = true;
+  blink('#fffbe0', 0.6);
+  await tween(1.6, k => {
+    const e = smooth(k);
+    wings.scale.setScalar(0.001 + e);
+    goodSanta.g.position.y = e * 3.2;
+    santaLight.intensity = e * 4;
+    if (Math.random() < 0.5) burst(V3(sp.x, sp.y + 2.5, sp.z), 0xfff3b0, 2, 4, 0.9, 0.6, -1);
+  });
+  goodSanta.armR.rotation.x = -Math.PI * 0.95;
+  const holyImg = portrait(goodSanta, 3.0, 6.4);
+  await cutin(holyImg, '<span class="small">サンタ</span>永遠に眠れ――<br>エターナル・ディバイン＝<br>メロジョイ・<br>セレスティアルスター！！', 'holy', 3800);
+  // 7. 天空から光が降りそそぐ
+  camShot(V3(-2.8, 1.8, -42.3), V3(0, 13, -66));
+  sfx.holy();
+  await tween(0.8, k => setSky(1 - k * 0.3));
+  const rain = (async () => {
+    for (let i = 0; i < 36; i++) {
+      lightBeam((Math.random() - 0.5) * 16, -67.5 + (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.7);
+      await wait(0.09);
+    }
+  })();
+  await tween(3.3, k => { sm.g.rotation.z = Math.sin(k * 50) * 0.06; sm.g.rotation.x = -Math.sin(k * 37) * 0.05; });
+  await rain;
+  const pillarMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const pillar = new THREE.Mesh(beamGeo, pillarMat); pillar.scale.set(1, 120, 1); pillar.position.set(0, 60, -67.5); scene.add(pillar);
+  const scream = say(BS, 'ギャアアアアアアア……！！ プ……プレゼントォォォォ……！！', { ...EVIL, shake: true, speed: 30, auto: 900 });
+  sfx.scream(); sfx.boom();
+  await tween(1.8, k => {
+    pillar.scale.x = pillar.scale.z = 1 + smooth(k) * 10;
+    pillarMat.opacity = smooth(k) * 0.9;
+    shake = 1.0;
+    sm.g.rotation.z = Math.sin(k * 60) * 0.1;
+  });
+  await scream;
+  await fade('#ffffff', 1, 0.9);
+  // 片付け
+  scene.remove(pillar); pillarMat.dispose();
+  if (aura) { scene.remove(aura); aura = null; }
+  sm.g.visible = false; santa.state = 'gone';
+  evilEyeMat.emissiveIntensity = 1.2;
+  setSky(0);
+  wings.scale.setScalar(0.75); santaLight.intensity = 1.5;
+  goodSanta.armR.rotation.x = 0;
+  goodSanta.g.position.set(pp.x - 1.2, 0, pp.z - 3.2);
+  goodSanta.g.rotation.set(0, 0.35, 0);
+  faceTo(player.g, goodSanta.g.position);
+  camShot(V3(pp.x + 5.5, 3.2, pp.z + 1.5), V3(pp.x - 0.8, 2.4, pp.z - 1.6), true);
+  await wait(0.3);
+  await fade('#ffffff', 0, 1.4);
+  await say(SANTA_N, 'ふぅ……。これでブラック・サンタも、しばらくは静かに眠るだろう。', HOLY);
+  await say(SANTA_N, `${PLAYER_NAME}、こわかったね。さいごまで、よくがんばった！`, HOLY);
+  await say(SANTA_N, 'このディバイン・プレゼントは、がんばった君へのごほうびだ。メリークリスマス！', HOLY);
+  // 8. ディバイン・プレゼントが飛んでくる
+  const e = eggs[5];
+  e.state = 'carried';
+  const f0 = e.root.position.clone(), f1 = V3(pp.x, 4.1 + e.def.size * 0.65, pp.z);
+  camShot(V3(pp.x + 7, 5, pp.z - 7), V3(pp.x - 1, 3, pp.z - 9));
+  sfx.divine();
+  await tween(1.6, k => {
+    const s = smooth(k);
+    e.root.position.lerpVectors(f0, f1, s); e.root.position.y += Math.sin(k * Math.PI) * 4;
+    e.mesh.rotation.y += 0.2;
+    if (Math.random() < 0.5) burst(e.root.position.clone(), 0xffe066, 1, 2, 0.8, 0.5, 0);
+  });
+  player.carrying = e;
+  await wait(0.6);
+  await fade('#ffffff', 1, 0.5);
+  pp.copy(SPAWN); player.g.rotation.set(0, Math.PI, 0);
+  goodSanta.g.position.set(0, 0, -58); goodSanta.g.rotation.set(0, 0, 0); goodSanta.tag.visible = true;
+  gateBarrier.visible = false;
+  setCine(false);
+  updateHUD();
+  await fade('#ffffff', 0, 0.6);
+}
+
+// セーブデータからの復元（ボス関係）
+playerSword.visible = !!save.sword;
+if (save.boss) crow.g.visible = true;
+if (save.got[5]) {
+  santa.model.g.visible = false; santa.state = 'gone';
+  goodSanta.g.visible = true; goodSanta.g.position.set(0, 0, -58);
+  wings.scale.setScalar(0.75); halo.visible = true; santaLight.intensity = 1.5;
+}
+
+function updateBossWorld(dt) {
+  updateParts(dt);
+  updateAura(dt);
+  // 剣をふる
+  if (player.atkCd > 0) player.atkCd -= dt;
+  if (save.sword && !player.carrying) {
+    if (player.swing > 0) {
+      player.swing = Math.max(0, player.swing - dt);
+      const k = 1 - player.swing / 0.28;
+      player.armR.rotation.x = -1.0 + smooth(k) * 2.9;
+      swingArc.material.opacity = Math.sin(k * Math.PI) * 0.75;
+    } else { player.armR.rotation.x = 0.35; swingArc.material.opacity = 0; }
+    playerSword.userData.glow.material.opacity = 0.5 + Math.sin(clockT * 5) * 0.2;
+  }
+  // いいサンタの羽
+  if (goodSanta.g.visible) {
+    const f = Math.sin(clockT * 6) * 0.35;
+    wings.userData.wings.forEach(w => { w.rotation.y = w.userData.sd * (0.35 + f); });
+    halo.rotation.z += dt;
+  }
+  // クロウ
+  if (crow.g.visible) {
+    crow.ex.visible = !save.sword;
+    crow.ex.position.y = 4.7 + Math.abs(Math.sin(clockT * 4)) * 0.3;
+    crow.body.position.y = Math.sin(clockT * 2) * 0.04;
+  }
+  gateBarrier.material.opacity = 0.35 + Math.sin(clockT * 6) * 0.12;
 }
 
 // --- セーブデータから復元 ---
@@ -1301,7 +2034,7 @@ $('startBtn').addEventListener('click', () => {
   started = true;
   sfx.hatch();
   if (save.got[5]) toast(`ぜんぶクリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">📖 ヒント帳でいつでも見返せるよ</span>`, 4000);
-  else if (divineMode()) toast('✨ 奥のエリアのディバイン・プレゼントを盗もう！', 3000);
+  else if (divineMode()) toast(save.sword ? '⚔️ 聖剣でブラック・サンタをたおそう！' : save.boss ? '📢 陣地の左にいる剣士クロウに話しかけよう！' : '✨ 奥のエリアへ行こう……！', 3000);
   else toast('⬆️ 上のほうで<b>ブラック・トナカイ</b>がねているよ！<br>こっそりプレゼントを盗もう！', 3500);
 });
 
@@ -1314,10 +2047,11 @@ let last = performance.now();
 function update(dt) {
   clockT += dt;
   const pp = player.g.position;
+  runTweens(dt);
 
   // --- けいの移動（スティック / WASD、カメラの向きが「前」） ---
   let moving = false;
-  if (started && !modalOpen && !hatching) {
+  if (started && !modalOpen && !hatching && !cine) {
     const inp = readInput();
     if (inp.m > 0.12) {
       const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
@@ -1335,7 +2069,7 @@ function update(dt) {
   }
   // --- ジャンプ ---
   if (jumpQueued) {
-    if (player.jumpY <= 0 && started && !modalOpen && !hatching) { player.vy = 13; sfx.jump(); }
+    if (player.jumpY <= 0 && started && !modalOpen && !hatching && !cine) { player.vy = 13; sfx.jump(); }
     jumpQueued = false;
   }
   if (player.jumpY > 0 || player.vy > 0) {
@@ -1343,7 +2077,7 @@ function update(dt) {
     player.jumpY = Math.max(0, player.jumpY + player.vy * dt);
     if (player.jumpY === 0) player.vy = 0;
   }
-  if (player.invuln > 0) {
+  if (player.invuln > 0 && !cine) {
     player.invuln -= dt;
     player.g.visible = player.invuln > 0 ? Math.floor(clockT * 12) % 2 === 0 : true;
   }
@@ -1351,7 +2085,7 @@ function update(dt) {
   const onTM = Math.abs(pp.x - TM.x) < 1.2 && Math.abs(pp.z - TM.z) < 2.1;
   pp.y = (onTM ? 0.48 : 0) + player.jumpY;
   let training = false;
-  if (onTM && started && !moving && player.jumpY === 0 && !player.carrying && !modalOpen && !hatching) {
+  if (onTM && started && !moving && player.jumpY === 0 && !player.carrying && !modalOpen && !hatching && !cine) {
     training = true;
     let diff = Math.PI - player.g.rotation.y;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -1377,27 +2111,29 @@ function update(dt) {
   beltTex.offset.y += dt * (training ? 3 : 0.4);
   if (TM_LEVELS[save.tmRank].rainbow) tmFrameMat.color.setHSL((clockT * 0.2) % 1, 0.8, 0.6);
   if (treadmill.upSign.visible) { const k = 1 + Math.abs(Math.sin(clockT * 4)) * 0.08; treadmill.upSign.scale.set(treadmill.upSign.userData.w * k, treadmill.upSign.userData.h * k, 1); }
-  animateBlocky(player, moving || training, training ? 16 : 12, dt, !!player.carrying);
+  if (!cine || moving) animateBlocky(player, moving || training, training ? 16 : 12, dt, !!player.carrying);
+  updateBossWorld(dt);
 
   // --- 近くに出るプロンプト：「盗む」「ランクアップ」を長押し ---
   let near = null;
-  const canAct = started && !player.carrying && !hatching && !modalOpen;
+  const canAct = started && !player.carrying && !hatching && !modalOpen && !cine && !boss.active;
   if (canAct) {
     for (const e of eggs) {
-      if (e.state === 'pedestal' && e.root.visible && distXZ(pp, e.root.position) < (e.def.divine ? 3.2 : 2.6)) { near = e; break; }
+      if (!e.def.divine && e.state === 'pedestal' && e.root.visible && distXZ(pp, e.root.position) < 2.6) { near = e; break; }
     }
   }
   const rankNear = !near && canAct && canRankUp() && distXZ(pp, TM) < 4.5;
-  if (near || rankNear) {
-    const key = near || 'rank';
+  const crowNear = !near && !rankNear && canAct && crow.g.visible && distXZ(pp, crow.g.position) < 4.2;
+  if (near || rankNear || crowNear) {
+    const key = near || (rankNear ? 'rank' : 'crow');
     if (!stealing || stealing.egg !== key) {
       stealing = { egg: key, t: 0 };
-      $('promptIcon').textContent = near ? '✋' : '⬆️';
-      $('promptLabel').innerHTML = (near ? '盗む' : 'ランクアップ') + '<small>長おし（E）</small>';
+      $('promptIcon').textContent = near ? '✋' : rankNear ? '⬆️' : '💬';
+      $('promptLabel').innerHTML = (near ? '盗む' : rankNear ? 'ランクアップ' : '話しかける') + '<small>長おし（E）</small>';
     }
-    const need = near ? (near.def.divine ? 1.3 : 0.8) : 0.4;
+    const need = near ? 0.8 : rankNear ? 0.4 : 0.25;
     if (stealHeld) stealing.t += dt; else stealing.t = Math.max(0, stealing.t - dt * 2);
-    const v = near ? near.root.position.clone() : new THREE.Vector3(TM.x, 2, TM.z);
+    const v = near ? near.root.position.clone() : rankNear ? new THREE.Vector3(TM.x, 2, TM.z) : crow.g.position.clone().setY(2.5);
     v.y += 0.5; v.project(camera);
     const sx = Math.min(window.innerWidth - 230, Math.max(10, (v.x + 1) / 2 * window.innerWidth + 50));
     const sy2 = Math.min(window.innerHeight - 60, Math.max(60, (1 - v.y) / 2 * window.innerHeight));
@@ -1406,7 +2142,7 @@ function update(dt) {
     promptEl.style.setProperty('--p', Math.min(1, stealing.t / need));
     if (stealing.t >= need) {
       stealHeld = false; promptEl.classList.add('hidden'); stealing = null;
-      if (near) pickUp(near); else rankUp();
+      if (near) pickUp(near); else if (rankNear) rankUp(); else talkCrow();
     }
   } else {
     stealing = null;
@@ -1440,8 +2176,11 @@ function update(dt) {
   }
 
   // --- 見張り ---
-  if (started) guards.forEach(g => g.update(modalOpen ? 0 : dt));
-  document.body.classList.toggle('danger', guards.some(g => g.state === 'chase' || g.state === 'waking'));
+  if (started) guards.forEach(g => g.update(modalOpen || cine ? 0 : dt));
+  // --- ボス戦 ---
+  if (started && !cine && !boss.active && !modalOpen && !hatching && divineMode() && santa.state === 'sleep' && pp.z < -43) startBoss();
+  if (boss.active && !cine && !modalOpen) updateBoss(dt);
+  document.body.classList.toggle('danger', boss.active || guards.some(g => g.state === 'chase' || g.state === 'waking'));
 
   // --- 門・キラキラ ---
   if (gateOpen) {
@@ -1499,10 +2238,22 @@ function update(dt) {
 
   // --- カメラ ---
   if (!hatching) camTarget.lerp(new THREE.Vector3(pp.x, 0, Math.min(pp.z, 27)), Math.min(1, dt * 5));
-  const dist = camDist * (camera.aspect < 1 ? 1.35 : 1);
-  const hp = Math.cos(camPitch) * dist, vp = Math.sin(camPitch) * dist;
-  camera.position.set(camTarget.x + Math.sin(camYaw) * hp, 1.5 + vp, camTarget.z + Math.cos(camYaw) * hp);
-  camera.lookAt(camTarget.x, 1.5, camTarget.z);
+  if (cineCam) {
+    const k = cineCam.snap ? 1 : Math.min(1, dt * 2.5);
+    cineCam.snap = false;
+    camPos.lerp(cineCam.pos, k); camLook.lerp(cineCam.look, k);
+  } else {
+    const dist = camDist * (camera.aspect < 1 ? 1.35 : 1);
+    const hp = Math.cos(camPitch) * dist, vp = Math.sin(camPitch) * dist;
+    camPos.set(camTarget.x + Math.sin(camYaw) * hp, 1.5 + vp, camTarget.z + Math.cos(camYaw) * hp);
+    camLook.set(camTarget.x, 1.5, camTarget.z);
+  }
+  camera.position.copy(camPos);
+  if (shake > 0) {
+    camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
+    shake = Math.max(0, shake - dt * 2.5);
+  }
+  camera.lookAt(camLook);
 
   if (started && Math.floor(clockT * 4) !== Math.floor((clockT - dt) * 4)) updateHUD();
 }
@@ -1517,4 +2268,4 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // テスト用（ブラウザのコンソールから操作できるように）
-window.__game = { save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
+window.__game = { save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
