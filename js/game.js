@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { HINTS, decodeHint } from './hints.js';
+import { createMusic } from './music.js';
 
 // =====================================================================
 // 設定
@@ -975,8 +976,14 @@ function collide(p, r) {
 // =====================================================================
 let actx = null;
 function initAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* noop */ } // iPadのマナーモードでも鳴らす
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; }
 }
+const music = createMusic(() => actx);
+document.addEventListener('visibilitychange', () => {
+  if (!actx) return;
+  if (document.hidden) actx.suspend(); else actx.resume();
+});
 function tone(freq, dur, type = 'sine', vol = 0.15, when = 0, endFreq = null) {
   if (!actx) return;
   const t = actx.currentTime + when;
@@ -1071,6 +1078,10 @@ function showBook() {
   $('bookModal').classList.remove('hidden');
 }
 $('bookBtn').addEventListener('click', e => { e.stopPropagation(); showBook(); });
+const bgmBtn = $('bgmBtn');
+const bgmIcon = () => { bgmBtn.textContent = music.muted ? '🔇' : '🎵'; };
+bgmIcon();
+bgmBtn.addEventListener('click', e => { e.stopPropagation(); initAudio(); music.setMuted(!music.muted); bgmIcon(); });
 $('bookClose').addEventListener('click', () => { $('bookModal').classList.add('hidden'); modalOpen = false; });
 
 function confetti(n = 120) {
@@ -1579,6 +1590,7 @@ async function startBoss() {
   santa.state = 'boss';
   camShot(V3(pp.x * 0.5 + 7, 5, pp.z + 6), V3(santa.pos.x, 1.8, santa.pos.z - 1));
   sfx.alert();
+  music.play('boss', 0.4);
   shake = 0.3;
   await tween(0.9, k => santa.setPose(1 - smooth(k)));
   faceTo(santa.model.g, pp);
@@ -1681,6 +1693,7 @@ async function defeat() {
   setCine(true);
   const pp = player.g.position;
   camShot(V3(pp.x + 4, 4, pp.z + 6), V3(pp.x, 1, pp.z));
+  music.stop(0.4);
   await tween(0.6, k => { player.g.rotation.z = smooth(k) * Math.PI / 2; });
   await say(BS, P1 ? 'フハハハハ！ 攻撃の手段もないくせに、オレに勝てると思ったか！' : 'フン、まだまだだな！ 出なおしてこい！', EVIL);
   await fade('#000', 1, 0.8);
@@ -1691,6 +1704,7 @@ async function defeat() {
   gateBarrier.visible = false;
   updateBossHUD();
   setCine(false);
+  music.play('xmas', 0.1);
   await fade('#000', 0, 0.8);
   if (P1 && !save.boss) {
     save.boss = 1; writeSave(); updateHUD();
@@ -1856,6 +1870,7 @@ async function finale() {
   goodSanta.tag.visible = false;
   blink('#ffffff', 0.4);
   sfx.holy();
+  music.play('holy', 0.3);
   burst(V3(goodSanta.g.position.x, 2, goodSanta.g.position.z), 0xfff3b0, 30, 9, 1.2, 0.8, 2);
   const domeMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
@@ -1966,6 +1981,7 @@ async function finale() {
   gateBarrier.visible = false;
   setCine(false);
   updateHUD();
+  music.play('xmas', 1.2);
   await fade('#ffffff', 0, 0.6);
 }
 
@@ -2030,6 +2046,7 @@ $('resetYes').addEventListener('click', () => {
 
 $('startBtn').addEventListener('click', () => {
   initAudio();
+  music.play('xmas');
   $('startScreen').classList.add('hidden');
   started = true;
   sfx.hatch();
@@ -2268,4 +2285,4 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // テスト用（ブラウザのコンソールから操作できるように）
-window.__game = { save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
+window.__game = { music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };

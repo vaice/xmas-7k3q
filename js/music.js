@@ -1,0 +1,213 @@
+// =====================================================================
+// BGM（Web Audio でその場で演奏するので、音声ファイルは不要）
+//   xmas : ジングルベル（パブリックドメインの曲）をベルとそり鈴で
+//   boss : オリジナルのバトル曲（速いテンポ・ロック調）
+//   holy : サンタの登場シーン用のおごそかな和音
+// =====================================================================
+
+const NOTE_I = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function freq(name) {
+  const m = /^([A-G])([#b]?)(-?\d)$/.exec(name);
+  let n = NOTE_I[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (+m[3] + 1) * 12;
+  return 440 * Math.pow(2, (n - 69) / 12);
+}
+// "E5:3 B4:1 -:2" → [{s:開始ステップ, f:周波数, l:長さ}]
+function parse(str) {
+  const out = []; let s = 0;
+  for (const tok of str.trim().split(/\s+/)) {
+    const [n, l = '1'] = tok.split(':'); const len = +l;
+    if (n !== '-') out.push({ s, f: n.split('+').map(freq), l: len });
+    s += len;
+  }
+  return { ev: out, len: s };
+}
+// コード名の列（1小節ずつ）→ ベース/和音
+const CHORD = {
+  G: ['G2', 'D3', ['G3', 'B3', 'D4']], C: ['C3', 'G2', ['C4', 'E4', 'G3']], D: ['D3', 'A2', ['D4', 'F#4', 'A3']],
+  A: ['A2', 'E3', ['A3', 'C#4', 'E4']], Am: ['A2', 'E3', ['A3', 'C4', 'E4']], Em: ['E2', 'B2', ['E3', 'G3', 'B3']],
+  B: ['B1', 'F#2', ['B2', 'D#3', 'F#3']], Bm: ['B1', 'F#2', ['B2', 'D3', 'F#3']], E: ['E2', 'B2', ['E3', 'G#3', 'B3']],
+  F: ['F2', 'C3', ['F3', 'A3', 'C4']],
+};
+
+// ---------- 曲データ（1ステップ＝8分音符） ----------
+const SONGS = {
+  xmas: {
+    bpm: 150, vol: 0.9,
+    lead: [
+      // Dashing through the snow …
+      'D4:2 B4:2 A4:2 G4:2 D4:6 D4:1 D4:1',
+      'D4:2 B4:2 A4:2 G4:2 E4:8',
+      'E4:2 C5:2 B4:2 A4:2 F#4:8',
+      'D5:2 D5:2 C5:2 A4:2 B4:8',
+      'D4:2 B4:2 A4:2 G4:2 D4:8',
+      'D4:2 B4:2 A4:2 G4:2 E4:6 E4:2',
+      'E4:2 C5:2 B4:2 A4:2 D5:2 D5:2 D5:2 D5:2',
+      'E5:2 D5:2 C5:2 A4:2 G4:4 D5:4',
+      // Jingle bells, jingle bells …
+      'B4:2 B4:2 B4:4 B4:2 B4:2 B4:4',
+      'B4:2 D5:2 G4:3 A4:1 B4:8',
+      'C5:2 C5:2 C5:3 C5:1 C5:2 B4:2 B4:2 B4:1 B4:1',
+      'B4:2 A4:2 A4:2 B4:2 A4:4 D5:4',
+      'B4:2 B4:2 B4:4 B4:2 B4:2 B4:4',
+      'B4:2 D5:2 G4:3 A4:1 B4:8',
+      'C5:2 C5:2 C5:3 C5:1 C5:2 B4:2 B4:2 B4:1 B4:1',
+      'D5:2 D5:2 C5:2 A4:2 G4:8',
+    ].join(' '),
+    chords: 'G G G C Am D D G G G G C Am D D G  G G G G C G A D G G G G C G D G',
+    leadInst: 'bell', bassInst: 'pluck', style: 'xmas',
+  },
+  boss: {
+    bpm: 168, vol: 1.0,
+    lead: [
+      '-:8 -:8', // イントロ（ベースとドラムだけ）
+      'E5:3 B4:1 E5:2 G5:2 G5:3 F#5:1 E5:2 C5:2',
+      'D5:3 A4:1 D5:2 F#5:2 F#5:6 D#5:2',
+      'E5:3 B4:1 E5:2 G5:2 A5:3 G5:1 E5:2 C5:2',
+      'D5:2 E5:2 F#5:2 A5:2 B5:6 -:2',
+      'C6:3 B5:1 A5:2 E5:2 F#5:3 E5:1 D5:2 A4:2',
+      'B5:3 A5:1 G5:2 D5:2 E5:4 G5:4',
+      'A5:2 B5:2 C6:2 A5:2 B5:2 A5:2 G5:2 F#5:2',
+      'G5:3 F#5:1 E5:2 B4:2 D#5:4 F#5:2 B5:2',
+    ].join(' '),
+    chords: 'Em Em  Em C D B Em C D B  Am D G C Am B Em B',
+    leadInst: 'brass', bassInst: 'drive', style: 'rock',
+  },
+  holy: {
+    bpm: 66, vol: 0.7,
+    lead: 'E5:4 G5:4 C6:8 D5:4 F5:4 A5:8 D5:4 G5:4 B5:8 G5:4 C6:4 E6:8',
+    chords: 'C C F F G G C C',
+    leadInst: 'choir', bassInst: 'pad', style: 'pad',
+  },
+};
+
+export function createMusic(getCtx) {
+  let ctx = null, out = null, noiseBuf = null;
+  let cur = null, curName = null, timer = null;
+  let muted = false;
+  try { muted = localStorage.getItem('kei-xmas-bgm-off') === '1'; } catch (e) { /* noop */ }
+
+  function setup() {
+    ctx = getCtx(); if (!ctx || out) return !!ctx;
+    out = ctx.createGain(); out.gain.value = muted ? 0 : 0.22;
+    const comp = ctx.createDynamicsCompressor();
+    out.connect(comp).connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return true;
+  }
+
+  // ---------- 楽器 ----------
+  function osc(type, f, t, dur, vol, dest, { a = 0.01, rel = 0.08, detune = 0, vib = 0 } = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = f; o.detune.value = detune;
+    if (vib) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.5; lg.gain.value = vib; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + dur + rel + 0.1); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a);
+    g.gain.setValueAtTime(vol, t + Math.max(a, dur - rel)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + rel);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + dur + rel + 0.05);
+  }
+  function filt(dest, type, f, q = 0.7) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(dest); return b; }
+  function noise(t, dur, vol, dest, type, f) {
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = noiseBuf;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(filt(g, type, f)); g.connect(dest); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  const INST = {
+    bell(f, t, d, dest) {
+      osc('triangle', f, t, Math.min(d, 0.5), 0.5, dest, { a: 0.005, rel: 0.35 });
+      osc('sine', f * 2, t, 0.12, 0.18, dest, { a: 0.003, rel: 0.25 });
+      osc('sine', f * 3.01, t, 0.05, 0.06, dest, { a: 0.002, rel: 0.15 });
+    },
+    brass(f, t, d, dest) {
+      const lp = filt(dest, 'lowpass', 2600, 2);
+      osc('sawtooth', f, t, d * 0.95, 0.24, lp, { a: 0.03, rel: 0.06, vib: d > 0.35 ? 5 : 0 });
+      osc('square', f, t, d * 0.95, 0.12, lp, { a: 0.03, rel: 0.06, detune: 8 });
+      osc('sawtooth', f / 2, t, d * 0.95, 0.08, lp, { a: 0.03, rel: 0.06, detune: -6 });
+    },
+    choir(f, t, d, dest) {
+      osc('sine', f, t, d, 0.25, dest, { a: 0.25, rel: 0.6, vib: 4 });
+      osc('triangle', f * 1.003, t, d, 0.1, dest, { a: 0.3, rel: 0.6 });
+    },
+    pluck(f, t, d, dest) { osc('triangle', f, t, Math.min(d, 0.25), 0.55, dest, { a: 0.005, rel: 0.12 }); },
+    drive(f, t, d, dest) { osc('sawtooth', f, t, d * 0.8, 0.3, filt(dest, 'lowpass', 900, 3), { a: 0.005, rel: 0.04 }); },
+    pad(f, t, d, dest) { osc('sine', f, t, d, 0.22, dest, { a: 0.6, rel: 0.8 }); },
+    kick(t, dest) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+      g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g).connect(dest); o.start(t); o.stop(t + 0.25);
+    },
+    snare(t, dest) { noise(t, 0.16, 0.5, dest, 'bandpass', 1800); osc('triangle', 190, t, 0.05, 0.25, dest, { a: 0.002, rel: 0.05 }); },
+    hat(t, dest, v = 0.12) { noise(t, 0.04, v, dest, 'highpass', 7000); },
+    sleigh(t, dest, v) { for (let i = 0; i < 3; i++) noise(t + i * 0.025, 0.05, v * (1 - i * 0.25), dest, 'highpass', 6500); },
+    crash(t, dest) { noise(t, 1.2, 0.25, dest, 'highpass', 4000); },
+  };
+
+  // ---------- 演奏 ----------
+  function prepare(name) {
+    const S = SONGS[name];
+    const lead = parse(S.lead);
+    const chords = S.chords.trim().split(/\s+/);
+    return { name, S, lead, chords, len: chords.length * 8, step: 0, next: 0, spb: 60 / S.bpm / 2 };
+  }
+  function playStep(p, i, t, dest) {
+    const { S, spb } = p, bar = Math.floor(i / 8), b = i % 8, ch = CHORD[p.chords[bar]];
+    for (const e of p.lead.ev) if (e.s === i) for (const f of e.f) INST[S.leadInst](f, t, e.l * spb, dest);
+    const [root, fifth, triad] = ch.map(x => Array.isArray(x) ? x.map(freq) : freq(x));
+    if (S.style === 'xmas') {
+      if (b % 2 === 0) INST.pluck(b % 4 === 0 ? root : fifth, t, spb * 2, dest);
+      if (b % 4 === 2) for (const f of triad) osc('triangle', f, t, spb * 0.8, 0.07, dest, { a: 0.005, rel: 0.1 });
+      INST.sleigh(t, dest, b % 2 ? 0.16 : 0.08);
+      if (b === 0 || b === 4) INST.kick(t, filt(dest, 'lowpass', 300));
+    } else if (S.style === 'rock') {
+      INST.drive(b % 2 ? root * 2 : root, t, spb, dest);
+      if (b === 0 || b === 3 || b === 6) for (const f of [root * 2, fifth * 2, root * 4]) osc('square', f, t, spb * (b === 6 ? 2 : 1.2), 0.05, filt(dest, 'lowpass', 1800), { a: 0.005, rel: 0.05 });
+      if (b === 0 || b === 3 || b === 4) INST.kick(t, dest);
+      if (b === 2 || b === 6) INST.snare(t, dest);
+      if (bar === 1 && b >= 4) INST.snare(t + spb / 2, dest); // イントロ明けのフィル
+      INST.hat(t, dest, b % 2 ? 0.08 : 0.14);
+      if (b === 0 && (bar === 2 || bar === 10)) INST.crash(t, dest);
+    } else {
+      if (b === 0) { INST.pad(root, t, spb * 8, dest); for (const f of triad) INST.pad(f * 2, t, spb * 8, dest); }
+      if (b % 2 === 0) osc('sine', triad[(b / 2) % 3] * 4, t, 0.1, 0.05, dest, { a: 0.005, rel: 0.5 }); // きらきら
+    }
+  }
+  function tick() {
+    if (!cur || !ctx) return;
+    if (cur.next < ctx.currentTime - 0.1) cur.next = ctx.currentTime + 0.05; // 裏にいた間の分はとばす
+    while (cur.next < ctx.currentTime + 0.15) {
+      playStep(cur, cur.step, cur.next, cur.bus);
+      cur.step = (cur.step + 1) % cur.len;
+      cur.next += cur.spb;
+    }
+  }
+  function stopCur(fadeSec = 0.6) {
+    if (!cur) return;
+    const bus = cur.bus, t = ctx.currentTime;
+    bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(bus.gain.value, t);
+    bus.gain.linearRampToValueAtTime(0, t + fadeSec);
+    setTimeout(() => bus.disconnect(), fadeSec * 1000 + 600);
+    cur = null; curName = null;
+  }
+
+  return {
+    play(name, fadeSec = 0.6) {
+      if (!setup()) return;
+      if (curName === name) return;
+      stopCur(fadeSec);
+      if (!name) return;
+      cur = prepare(name); curName = name;
+      cur.bus = ctx.createGain(); cur.bus.gain.value = cur.S.vol; cur.bus.connect(out);
+      cur.next = ctx.currentTime + 0.08;
+      if (!timer) timer = setInterval(tick, 30);
+      tick();
+    },
+    stop(fadeSec = 0.6) { if (ctx) stopCur(fadeSec); },
+    get name() { return curName; },
+    get muted() { return muted; },
+    setMuted(m) {
+      muted = m;
+      try { localStorage.setItem('kei-xmas-bgm-off', m ? '1' : '0'); } catch (e) { /* noop */ }
+      if (out) { const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(m ? 0 : 0.22, t + 0.2); }
+    },
+  };
+}
