@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js';
-import { createMusic } from './music.js';
+import { HINTS, decodeHint } from './hints.js?v=4';
+import { createMusic } from './music.js?v=4';
 
 // =====================================================================
 // 設定
@@ -1189,7 +1189,8 @@ function readInput() {
   if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
   const m = Math.hypot(x, y);
   if (m > 1) { x /= m; y /= m; }
-  return { x, y, m: Math.min(1, m) };
+  // スティックを半分ちょっと倒せば全速力（端まで倒さなくても最高速が出るように）
+  return { x, y, m: m < 0.12 ? m : Math.min(1, m / 0.6) };
 }
 document.addEventListener('gesturestart', e => e.preventDefault());
 
