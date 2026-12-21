@@ -812,7 +812,7 @@ const guards = [];
 // 「その時点で最大まできたえたときの運ぶスピード」× 倍率。
 // 倍率は、最大まできたえていれば約8マスの余裕で逃げきれ（Cosmic は少し多め）、
 // 3〜4つ足りないと追いつかれるように計算した値（レアリティごとに台座と寝床の距離がちがうため）。
-const CHASE_RATIO = [0.965, 0.975, 0.93, 0.998, 1.043, 1.08];
+const CHASE_RATIO = [0.965, 0.975, 0.93, 0.94, 0.92, 1.08];
 function maxCarrySpeed(k) {
   const cap = TM_LEVELS[Math.min(k, TM_LEVELS.length - 1)].cap;
   return (16 + 2 * k + cap) * EGG_DEFS[k].carry;
