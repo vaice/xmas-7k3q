@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=6';
-import { createMusic } from './music.js?v=6';
+import { HINTS, decodeHint } from './hints.js?v=7';
+import { createMusic } from './music.js?v=7';
 
 // =====================================================================
 // 設定
@@ -198,6 +198,9 @@ const nestSign = textSprite('😈 ブラック・トナカイのソリ置き場'
 nestSign.position.set(NEST.x - NEST_R - 4.5, 3.2, NEST.z + 4);
 nestSign.material.depthTest = true;
 scene.add(nestSign);
+const kindSign = textSprite('🦌 トナカイのソリ置き場', { px: 72, height: 1.8, bg: 'rgba(170,40,40,0.9)' });
+kindSign.position.copy(nestSign.position); kindSign.material.depthTest = true; kindSign.visible = false;
+scene.add(kindSign);
 
 function pedestalPos(i) {
   if (i === 5) return new THREE.Vector3(0, 0, -64);
@@ -958,6 +961,20 @@ const santa = new Guard({
   animate(moving, rate, dt) { animateBlocky(this.model, moving, rate, dt, false); },
 });
 
+// ディバインを手に入れたら、ブラック・トナカイはふつうのトナカイに入れかわる
+const kindReindeer = makeReindeer(1.05, true, true, false);
+kindReindeer.g.visible = false;
+function swapReindeer(fx = false) {
+  if (reindeer.state === 'gone') return;
+  reindeer.state = 'gone';
+  reindeer.model.g.visible = false; reindeer.zzz.visible = false;
+  kindReindeer.g.position.set(reindeer.bed.x, 0, reindeer.bed.z);
+  kindReindeer.g.rotation.y = 0;
+  kindReindeer.g.visible = true;
+  nestSign.visible = false; kindSign.visible = true;
+  if (fx) { burst(V3(reindeer.bed.x, 1.5, reindeer.bed.z), 0xfff3b0, 40, 8, 1.1, 1, 1); burst(V3(reindeer.bed.x, 1.5, reindeer.bed.z), 0x9c27ff, 20, 6, 1, 0.8, 1); }
+}
+
 // =====================================================================
 // 当たり判定
 // =====================================================================
@@ -981,7 +998,7 @@ function initAudio() {
 }
 const music = createMusic(() => actx);
 // いまの状況でかける曲：ディバインを手に入れた後は勝利のファンファーレ
-const fieldMusic = () => (save.got[5] || player.carrying?.def.divine) ? 'victory' : save.boss === 2 ? 'holy' : 'xmas';
+const fieldMusic = () => (save.got[5] || player.carrying?.def.divine) ? 'victory' : save.boss === 2 ? 'hero' : 'xmas';
 document.addEventListener('visibilitychange', () => {
   if (!actx) return;
   if (document.hidden) actx.suspend(); else actx.resume();
@@ -1240,6 +1257,7 @@ function pickUp(egg) {
   player.carrying = egg;
   if (egg.def.divine) {
     music.play('victory', 0.2);
+    swapReindeer(true);
     confetti(120); burst(egg.root.position.clone(), 0xffe066, 40, 10, 1.2, 1, 2);
     toast('🌈 ディバイン・プレゼントを手に入れた！！<br><span style="font-size:22px">陣地に持ちかえって、開けよう！</span>', 4500);
     updateHUD();
@@ -1936,7 +1954,7 @@ async function finale() {
   goodSanta.tag.visible = false;
   blink('#ffffff', 0.4);
   sfx.holy();
-  music.play('holy', 0.3);
+  music.play('hero', 0.2);
   burst(V3(goodSanta.g.position.x, 2, goodSanta.g.position.z), 0xfff3b0, 30, 9, 1.2, 0.8, 2);
   const domeMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
@@ -2053,6 +2071,7 @@ if (save.boss === 2 && !save.got[5]) {
   wings.scale.setScalar(0.75); halo.visible = true; santaLight.intensity = 1.5;
 }
 if (save.got[5]) {
+  swapReindeer();
   santa.model.g.visible = false; santa.state = 'gone';
   goodSanta.g.visible = true; goodSanta.g.position.set(0, 0, -58);
   wings.scale.setScalar(0.75); halo.visible = true; santaLight.intensity = 1.5;
@@ -2301,6 +2320,7 @@ function update(dt) {
       }
     }
   }
+  if (kindReindeer.g.visible) { kindReindeer.head.rotation.x = Math.sin(clockT * 1.6) * 0.12; kindReindeer.body.position.y = Math.abs(Math.sin(clockT * 1.6)) * 0.05; }
   for (const p of pets) {
     if (p.popT < 1) { p.popT = Math.min(1, p.popT + dt * 2.5); const s = p.popT < 1 ? Math.sin(p.popT * Math.PI) * 0.4 + p.popT : 1; p.g.scale.setScalar(s); }
     p.g.position.y = p.base + Math.abs(Math.sin(clockT * 3 + p.idx)) * 0.25;

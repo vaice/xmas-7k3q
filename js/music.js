@@ -27,6 +27,7 @@ const CHORD = {
   A: ['A2', 'E3', ['A3', 'C#4', 'E4']], Am: ['A2', 'E3', ['A3', 'C4', 'E4']], Em: ['E2', 'B2', ['E3', 'G3', 'B3']],
   B: ['B1', 'F#2', ['B2', 'D#3', 'F#3']], Bm: ['B1', 'F#2', ['B2', 'D3', 'F#3']], E: ['E2', 'B2', ['E3', 'G#3', 'B3']],
   F: ['F2', 'C3', ['F3', 'A3', 'C4']], Dm: ['D2', 'A2', ['D3', 'F3', 'A3']],
+  'F#': ['F#2', 'C#3', ['F#3', 'A#3', 'C#4']],
 };
 
 // ---------- 曲データ（1ステップ＝8分音符） ----------
@@ -86,6 +87,23 @@ const SONGS = {
     chords: 'C F G C  C Am F G C Am Dm G',
     leadInst: 'brass', bassInst: 'pluck', style: 'march',
   },
+  // サンタ登場〜必殺技：速いテンポのエレクトロ・ロック（オリジナル）
+  hero: {
+    bpm: 152, vol: 0.95, loopFrom: 2,
+    lead: [
+      '-:8 -:8',
+      'F#5:2 F#5:1 E5:1 F#5:2 B5:2  A5:3 G5:1 F#5:2 D5:2',
+      'E5:2 E5:1 D5:1 E5:2 A5:2  C#6:4 A#5:4',
+      'B5:2 B5:1 A5:1 B5:2 D6:2  C#6:3 B5:1 A5:2 G5:2',
+      'A5:2 B5:1 C#6:1 E6:2 C#6:2  F#6:6 -:2',
+      'F#5:3 A5:3 D6:2  C#6:3 B5:1 A5:2 E5:2',
+      'F#5:2 B5:2 D6:2 F#6:2  E6:3 D6:1 B5:4',
+      'A5:3 D6:3 F#6:2  E6:3 D6:1 C#6:2 A5:2',
+      'B5:2 C#6:2 D6:2 E6:2  C#6:4 E6:4',
+    ].join(' '),
+    chords: 'Bm Bm  Bm G A F# Bm G A F#  D A Bm G D A Bm A',
+    leadInst: 'saw', bassInst: 'drive', style: 'electro',
+  },
   holy: {
     bpm: 66, vol: 0.7,
     lead: 'E5:4 G5:4 C6:8 D5:4 F5:4 A5:8 D5:4 G5:4 B5:8 G5:4 C6:4 E6:8',
@@ -137,6 +155,11 @@ export function createMusic(getCtx) {
       osc('square', f, t, d * 0.95, 0.12, lp, { a: 0.03, rel: 0.06, detune: 8 });
       osc('sawtooth', f / 2, t, d * 0.95, 0.08, lp, { a: 0.03, rel: 0.06, detune: -6 });
     },
+    saw(f, t, d, dest) {
+      const lp = filt(dest, 'lowpass', 3800, 1);
+      for (const dt of [-14, 0, 14]) osc('sawtooth', f, t, d * 0.92, 0.1, lp, { a: 0.008, rel: 0.08, detune: dt, vib: d > 0.4 ? 6 : 0 });
+      osc('square', f / 2, t, d * 0.92, 0.05, lp, { a: 0.008, rel: 0.08 });
+    },
     choir(f, t, d, dest) {
       osc('sine', f, t, d, 0.25, dest, { a: 0.25, rel: 0.6, vib: 4 });
       osc('triangle', f * 1.003, t, d, 0.1, dest, { a: 0.3, rel: 0.6 });
@@ -180,6 +203,24 @@ export function createMusic(getCtx) {
       if (bar === 1 && b >= 4) INST.snare(t + spb / 2, dest); // イントロ明けのフィル
       INST.hat(t, dest, b % 2 ? 0.08 : 0.14);
       if (b === 0 && (bar === 2 || bar === 10)) INST.crash(t, dest);
+    } else if (S.style === 'electro') {
+      const intro = bar < S.loopFrom;
+      // 16分のアルペジオ
+      const arp = filt(dest, 'lowpass', 4200);
+      for (let h = 0; h < 2; h++) osc('square', triad[(b * 2 + h) % 3] * 4, t + h * spb / 2, spb * 0.35, intro ? 0.025 + bar * 0.01 : 0.03, arp, { a: 0.003, rel: 0.04 });
+      if (intro) {
+        if (bar === 1) { INST.snare(t, dest); if (b >= 4) INST.snare(t + spb / 2, dest); INST.kick(t, dest); }
+        if (bar === 0 && b === 0) INST.crash(t, dest);
+      } else {
+        INST.drive(b % 2 ? root * 2 : root, t, spb, dest);
+        if (b % 2 === 0) INST.kick(t, dest);
+        if (b === 2 || b === 6) INST.snare(t, dest);
+        INST.hat(t, dest, b % 2 ? 0.16 : 0.06);
+        INST.hat(t + spb / 2, dest, 0.05);
+        if (b === 0) for (const f of triad) osc('sawtooth', f * 2, t, spb * 7.5, 0.025, filt(dest, 'lowpass', 1600), { a: 0.05, rel: 0.2 });
+        if (b === 0 && (bar === S.loopFrom || bar === S.loopFrom + 8)) INST.crash(t, dest);
+        if (bar === S.loopFrom + 7 && b >= 4) INST.snare(t + spb / 2, dest); // サビ前のフィル
+      }
     } else if (S.style === 'march') {
       const intro = bar < (S.loopFrom || 0);
       if (intro) {
