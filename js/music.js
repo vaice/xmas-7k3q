@@ -26,7 +26,7 @@ const CHORD = {
   G: ['G2', 'D3', ['G3', 'B3', 'D4']], C: ['C3', 'G2', ['C4', 'E4', 'G3']], D: ['D3', 'A2', ['D4', 'F#4', 'A3']],
   A: ['A2', 'E3', ['A3', 'C#4', 'E4']], Am: ['A2', 'E3', ['A3', 'C4', 'E4']], Em: ['E2', 'B2', ['E3', 'G3', 'B3']],
   B: ['B1', 'F#2', ['B2', 'D#3', 'F#3']], Bm: ['B1', 'F#2', ['B2', 'D3', 'F#3']], E: ['E2', 'B2', ['E3', 'G#3', 'B3']],
-  F: ['F2', 'C3', ['F3', 'A3', 'C4']],
+  F: ['F2', 'C3', ['F3', 'A3', 'C4']], Dm: ['D2', 'A2', ['D3', 'F3', 'A3']],
 };
 
 // ---------- 曲データ（1ステップ＝8分音符） ----------
@@ -71,6 +71,20 @@ const SONGS = {
     ].join(' '),
     chords: 'Em Em  Em C D B Em C D B  Am D G C Am B Em B',
     leadInst: 'brass', bassInst: 'drive', style: 'rock',
+  },
+  // ディバイン・プレゼントを手に入れたときのファンファーレ（オリジナル）→ そのまま行進曲がループ
+  victory: {
+    bpm: 144, vol: 0.95, loopFrom: 4,
+    lead: [
+      'C5:1 C5:1 G4:1 C5:1 E5:1 G5:3  A5:3 G5:1 F5:2 A5:2',
+      'G5:2 F5:1 E5:1 D5:2 B4:2  C5+E5+G5+C6:6 -:2',
+      'E5:2 G5:2 C6:3 G5:1  A5:2 G5:2 E5:4',
+      'F5:2 A5:2 C6:2 A5:2  G5:6 D5:2',
+      'E5:2 G5:2 C6:2 E6:2  D6:3 C6:1 A5:4',
+      'F5:2 A5:2 D6:2 C6:2  B5:4 G5:2 B5:2',
+    ].join(' '),
+    chords: 'C F G C  C Am F G C Am Dm G',
+    leadInst: 'brass', bassInst: 'pluck', style: 'march',
   },
   holy: {
     bpm: 66, vol: 0.7,
@@ -166,6 +180,24 @@ export function createMusic(getCtx) {
       if (bar === 1 && b >= 4) INST.snare(t + spb / 2, dest); // イントロ明けのフィル
       INST.hat(t, dest, b % 2 ? 0.08 : 0.14);
       if (b === 0 && (bar === 2 || bar === 10)) INST.crash(t, dest);
+    } else if (S.style === 'march') {
+      const intro = bar < (S.loopFrom || 0);
+      if (intro) {
+        if (b === 0 || b === 4) INST.kick(t, dest);
+        if (b === 0 && (bar === 0 || bar === 3)) INST.crash(t, dest);
+        if (bar === 2 && b >= 4) INST.snare(t, dest);
+        if (bar === 2 && b >= 6) INST.snare(t + spb / 2, dest);
+        if (b === 0) for (const f of triad) osc('square', f * 2, t, spb * 3, 0.04, filt(dest, 'lowpass', 2200), { a: 0.005, rel: 0.2 });
+        if (b % 2 === 0) INST.drive(root, t, spb * 1.5, dest);
+      } else {
+        INST.pluck(b % 4 === 0 ? root : fifth, t, spb, dest);
+        if (b % 2 === 1) for (const f of triad) osc('square', f * 2, t, spb * 0.6, 0.025, filt(dest, 'lowpass', 2000), { a: 0.005, rel: 0.05 });
+        if (b === 0 || b === 4) INST.kick(t, dest);
+        if (b === 2 || b === 6) INST.snare(t, dest);
+        if (b === 7) INST.snare(t + spb / 2, dest);
+        INST.hat(t, dest, 0.07);
+        if (b === 0 && bar === S.loopFrom) INST.crash(t, dest);
+      }
     } else {
       if (b === 0) { INST.pad(root, t, spb * 8, dest); for (const f of triad) INST.pad(f * 2, t, spb * 8, dest); }
       if (b % 2 === 0) osc('sine', triad[(b / 2) % 3] * 4, t, 0.1, 0.05, dest, { a: 0.005, rel: 0.5 }); // きらきら
@@ -176,7 +208,7 @@ export function createMusic(getCtx) {
     if (cur.next < ctx.currentTime - 0.1) cur.next = ctx.currentTime + 0.05; // 裏にいた間の分はとばす
     while (cur.next < ctx.currentTime + 0.15) {
       playStep(cur, cur.step, cur.next, cur.bus);
-      cur.step = (cur.step + 1) % cur.len;
+      cur.step = cur.step + 1 >= cur.len ? (cur.S.loopFrom || 0) * 8 : cur.step + 1;
       cur.next += cur.spb;
     }
   }
