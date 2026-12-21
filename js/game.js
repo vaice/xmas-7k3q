@@ -1,0 +1,1471 @@
+import * as THREE from '../vendor/three.module.min.js';
+import { HINTS, decodeHint } from './hints.js';
+
+// =====================================================================
+// 設定
+// =====================================================================
+const PLAYER_NAME = 'けい';
+const SAVE_KEY = 'kei-xmas-egg-v1';
+const SPEED_SCALE = 0.45;                 // 表示スピード → 1秒あたりの移動距離
+const BOUNDS = { minX: -29, maxX: 29, minZ: -71, maxZ: 35 };
+const BASE = { minX: -11, maxX: 11, minZ: 25, maxZ: 35 };
+const SPAWN = new THREE.Vector3(0, 0, 29);
+const NEST = new THREE.Vector3(0, 0, -24);
+const NEST_R = 11;
+const WALL_Z = -38.5;                     // 奥のエリアとの境目
+const TRAIN_MAX = 24;                     // ランニングマシーンで上げられるスピードの上限
+const TM = { x: 14.5, z: 21 };            // ランニングマシーンの場所
+const TM_LEVELS = [
+  { name: 'Lv1 ふつう',     gain: 1, cap: 4,  color: 0x42a5f5, css: '#64b5f6' },
+  { name: 'Lv2 ブロンズ',   gain: 2, cap: 8,  color: 0xcd7f32, css: '#e0a060' },
+  { name: 'Lv3 シルバー',   gain: 2, cap: 12, color: 0xcfd8dc, css: '#eceff1' },
+  { name: 'Lv4 ゴールド',   gain: 3, cap: 16, color: 0xffc107, css: '#ffd54a' },
+  { name: 'Lv5 ダイヤ',     gain: 3, cap: 20, color: 0x4dd0e1, css: '#80deea' },
+  { name: 'Lv6 レインボー', gain: 4, cap: 24, color: 0xffffff, css: '#fff', rainbow: true },
+];
+
+const EGG_DEFS = [
+  { name: 'Legendary', css: '#f0a500', color: 0xffc83d, spot: 0xd62828, size: 0.75, carry: 0.80, pet: 'chick',    petName: 'ひよこ',   emoji: '🐥' },
+  { name: 'Mythic',    css: '#e53935', color: 0xe53935, spot: 0xffd54a, size: 0.80, carry: 0.77, pet: 'penguin',  petName: 'ペンギン', emoji: '🐧' },
+  { name: 'Cosmic',    css: '#8e44ff', color: 0x4a1a8c, spot: 0x4dd0e1, size: 0.85, glow: 0x2a0a55, carry: 0.74, pet: 'fox',      petName: 'キツネ',   emoji: '🦊' },
+  { name: 'Secret',    css: '#111111', color: 0x1a1a1a, spot: 0xffffff, size: 0.90, labelBg: 'rgba(0,0,0,0.9)', labelColor: '#ffffff', carry: 0.71, pet: 'bear',     petName: 'シロクマ', emoji: '🐻‍❄️' },
+  { name: 'Eternal',   css: '#00bcd4', color: 0x7fe7f5, spot: 0xffffff, size: 0.95, carry: 0.68, pet: 'reindeer', petName: 'トナカイ', emoji: '🦌', glow: 0x0a5560 },
+  { name: 'Divine',    css: 'rainbow', color: 0xffc928, spot: 0xffffff, size: 1.15, carry: 0.62, pet: 'dragon',   petName: 'ドラゴン', emoji: '🐉', divine: true },
+];
+
+const params = new URLSearchParams(location.search);
+if (params.has('reset')) {
+  localStorage.removeItem(SAVE_KEY);
+  history.replaceState(null, '', location.pathname);
+}
+
+let save = loadSave();
+function loadSave() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (s && Array.isArray(s.got) && s.got.length === 6) {
+      s.train = Math.max(0, Math.min(TRAIN_MAX, s.train | 0));
+      s.tmRank = Math.max(0, Math.min(TM_LEVELS.length - 1, s.tmRank | 0));
+      return s;
+    }
+  } catch (e) { /* 壊れていたら最初から */ }
+  return { got: [false, false, false, false, false, false], train: 0, tmRank: 0 };
+}
+function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* noop */ } }
+const countFive = () => save.got.slice(0, 5).filter(Boolean).length;
+const countAll = () => save.got.filter(Boolean).length;
+const divineMode = () => countFive() === 5 && !save.got[5];
+
+// =====================================================================
+// レンダラー・シーン
+// =====================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fd3ff);
+scene.fog = new THREE.Fog(0x9fd3ff, 50, 100);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 250);
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa0c0, 1.3));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(18, 35, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 48, bottom: -48, near: 1, far: 120 });
+sun.shadow.bias = -0.0008;
+scene.add(sun);
+
+// =====================================================================
+// ヘルパー
+// =====================================================================
+const matCache = new Map();
+function mat(color) {
+  if (!matCache.has(color)) matCache.set(color, new THREE.MeshLambertMaterial({ color }));
+  return matCache.get(color);
+}
+function box(w, h, d, color, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+function cyl(rt, rb, h, color, x = 0, y = 0, z = 0, parent = scene, seg = 24) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color));
+  m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+const RAINBOW = ['#ff4d4d', '#ffb84d', '#fff04d', '#4dff88', '#4dc3ff', '#c04dff'];
+function textSprite(text, { color = '#fff', bg = 'rgba(0,0,0,0.45)', px = 56, height = 0.8, rainbow = false } = {}) {
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  const font = `900 ${px}px "Hiragino Maru Gothic ProN","Hiragino Sans","Arial Rounded MT Bold",sans-serif`;
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(text).width + px * 0.9);
+  const h = Math.ceil(px * 1.5);
+  c.width = w; c.height = h;
+  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (bg) { ctx.fillStyle = bg; roundRectPath(ctx, 0, 0, w, h, h * 0.3); ctx.fill(); }
+  ctx.lineWidth = px * 0.16; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000';
+  ctx.strokeText(text, w / 2, h / 2 + px * 0.05);
+  if (rainbow) {
+    const g = ctx.createLinearGradient(px * 0.4, 0, w - px * 0.4, 0);
+    RAINBOW.forEach((col, i) => g.addColorStop(i / (RAINBOW.length - 1), col));
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = color;
+  ctx.fillText(text, w / 2, h / 2 + px * 0.05);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+  s.scale.set(height * w / h, height, 1);
+  s.renderOrder = 999;
+  return s;
+}
+const distXZ = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const inBase = p => p.x > BASE.minX && p.x < BASE.maxX && p.z > BASE.minZ && p.z < BASE.maxZ;
+const inNest = p => distXZ(p, NEST) < NEST_R + 0.5;
+
+// =====================================================================
+// ステージ
+// =====================================================================
+const obstacles = []; // {x, z, r}
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 180), new THREE.MeshLambertMaterial({ color: 0xf3f7fc }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 陣地から巣への雪の道
+const path = new THREE.Mesh(new THREE.PlaneGeometry(5, 40), new THREE.MeshLambertMaterial({ color: 0xdfe8f3 }));
+path.rotation.x = -Math.PI / 2;
+path.position.set(0, 0.01, 4);
+path.receiveShadow = true;
+scene.add(path);
+
+// --- けいの陣地 ---
+box(23, 0.2, 11, 0xffffff, 0, 0.1, 30);
+box(22, 0.3, 10, 0x4da3ff, 0, 0.15, 30);
+const baseSign = textSprite(`${PLAYER_NAME}の陣地`, { px: 72, height: 2.2, bg: 'rgba(31,111,209,0.85)' });
+baseSign.position.set(0, 2.6, 37.5);
+baseSign.material.depthTest = true;
+scene.add(baseSign);
+const slotPos = i => new THREE.Vector3(-8.75 + i * 3.5, 0, 32.3);
+for (let i = 0; i < 6; i++) {
+  const p = slotPos(i);
+  cyl(0.85, 0.95, 0.5, i === 5 ? 0xfff2a8 : 0xffffff, p.x, 0.55, p.z);
+}
+
+// --- サンタの巣 ---
+const nestFloor = cyl(NEST_R, NEST_R, 0.2, 0xb3202a, NEST.x, 0.1, NEST.z, scene, 64);
+nestFloor.castShadow = false;
+cyl(NEST_R - 0.6, NEST_R - 0.6, 0.22, 0xc62f3a, NEST.x, 0.11, NEST.z, scene, 64).castShadow = false;
+cyl(3, 3, 0.26, 0xffd54a, NEST.x, 0.13, NEST.z, scene, 40).castShadow = false;
+for (let i = 0; i < 20; i++) {
+  const a = (i / 20) * Math.PI * 2;
+  const x = NEST.x + Math.cos(a) * (NEST_R + 0.7), z = NEST.z + Math.sin(a) * (NEST_R + 0.7);
+  cyl(0.25, 0.25, 2.2, i % 2 ? 0xffffff : 0xe53935, x, 1.1, z, scene, 10);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mat(i % 2 ? 0xe53935 : 0xffffff));
+  top.position.set(x, 2.3, z); scene.add(top);
+}
+const nestSign = textSprite('🦌 トナカイのソリ置き場', { px: 72, height: 1.8, bg: 'rgba(121,85,72,0.9)' });
+nestSign.position.set(NEST.x - NEST_R - 4.5, 3.2, NEST.z + 4);
+nestSign.material.depthTest = true;
+scene.add(nestSign);
+
+function pedestalPos(i) {
+  if (i === 5) return new THREE.Vector3(0, 0, -64);
+  const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
+  return new THREE.Vector3(NEST.x + Math.cos(a) * 6, 0, NEST.z + Math.sin(a) * 6);
+}
+const PED_H = [1, 1, 1, 1, 1, 2.4];
+for (let i = 0; i < 6; i++) {
+  const p = pedestalPos(i);
+  if (i === 5) continue; // ディバインの台座は出現時に作る
+  cyl(0.95, 1.1, PED_H[i], 0xf5d06b, p.x, PED_H[i] / 2, p.z);
+}
+// 台座の当たり判定（台座のとなりに立ってぬすむ）
+for (let i = 0; i < 5; i++) { const p = pedestalPos(i); obstacles.push({ x: p.x, z: p.z, r: 1.0 }); }
+
+// トナカイの寝床（わら）
+box(3.4, 0.3, 3.4, 0xd9b44a, NEST.x, 0.15, NEST.z + 2);
+box(2.8, 0.18, 2.8, 0xf2d77a, NEST.x, 0.38, NEST.z + 2);
+
+// ===== 奥のエリア（聖なるエリア） =====
+const holyFloor = new THREE.Mesh(new THREE.BoxGeometry(60, 0.12, 33), new THREE.MeshStandardMaterial({ color: 0xfff6e0, roughness: 0.5 }));
+holyFloor.position.set(0, 0.06, -55.5); holyFloor.receiveShadow = true; scene.add(holyFloor);
+box(4.6, 0.13, 24, 0xffd54a, 0, 0.07, -51).castShadow = false;
+box(4.0, 0.15, 24, 0xb71c1c, 0, 0.08, -51).castShadow = false;
+const orbMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffc107, emissiveIntensity: 0.9 });
+for (const z of [-44, -52, -60, -68]) for (const x of [-10, 10]) {
+  cyl(0.7, 0.85, 6, 0xfffdf5, x, 3, z, scene, 16);
+  cyl(1.05, 1.05, 0.4, 0xffd54a, x, 6.2, z, scene, 16);
+  cyl(1.05, 1.05, 0.3, 0xffd54a, x, 0.15, z, scene, 16);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), orbMat); orb.position.set(x, 6.9, z); scene.add(orb);
+  obstacles.push({ x, z, r: 0.95 });
+}
+// サンタのベッド
+const SANTA_BED = new THREE.Vector3(0, 0, -49.9); // 足の位置（頭は奥側）
+box(2.6, 0.5, 5.2, 0x8e1b1b, 0, 0.25, -52.1);
+box(2.4, 0.12, 5.0, 0xfff3e0, 0, 0.52, -52.1);
+box(1.9, 0.4, 1.0, 0xffffff, 0, 0.7, -54.1);
+// ディバインの祭壇
+cyl(6.4, 6.4, 0.16, 0xffd54a, 0, 0.08, -64, scene, 48).castShadow = false;
+cyl(6.0, 6.0, 0.18, 0x1a1f4d, 0, 0.09, -64, scene, 48).castShadow = false;
+cyl(3.0, 3.2, 0.4, 0xfffaf0, 0, 0.2, -64, scene, 40);
+cyl(2.2, 2.4, 0.4, 0xffd54a, 0, 0.6, -64, scene, 40);
+const altar = cyl(1.2, 1.4, 1.6, 0xffffff, 0, 1.6, -64, scene, 32);
+altar.material = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x332a10, metalness: 0.3, roughness: 0.3 });
+obstacles.push({ x: 0, z: -64, r: 1.5 });
+const holySign = textSprite('✨ 聖なるエリア ✨', { px: 72, height: 2.4, bg: 'rgba(214,160,0,0.9)' });
+holySign.position.set(0, 4.8, -71); holySign.material.depthTest = true; scene.add(holySign);
+
+// ===== 氷のかべと門 =====
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xcfeeff, roughness: 0.2, metalness: 0.1, emissive: 0x0d2233 });
+for (let x = -30; x <= 30; x += 2) {
+  if (Math.abs(x) < 5) continue;
+  const h = 3 + (Math.abs(x) % 4 === 0 ? 0.6 : 0);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(2.05, h, 1.4), wallMat);
+  b.position.set(x, h / 2, WALL_Z); b.castShadow = true; b.receiveShadow = true; scene.add(b);
+  obstacles.push({ x, z: WALL_Z, r: 1.1 });
+}
+box(1.2, 5.6, 1.7, 0xc62828, -5, 2.8, WALL_Z); box(1.2, 5.6, 1.7, 0xc62828, 5, 2.8, WALL_Z);
+box(1.5, 0.4, 2.0, 0xffd54a, -5, 5.8, WALL_Z); box(1.5, 0.4, 2.0, 0xffd54a, 5, 5.8, WALL_Z);
+box(11.4, 0.8, 1.7, 0xc62828, 0, 5.6, WALL_Z);
+const doorL = new THREE.Group(); doorL.position.set(-4.4, 0, WALL_Z); scene.add(doorL);
+const doorR = new THREE.Group(); doorR.position.set(4.4, 0, WALL_Z); scene.add(doorR);
+for (const [door, sd] of [[doorL, 1], [doorR, -1]]) {
+  box(4.4, 4.4, 0.35, 0x8e1b1b, sd * 2.2, 2.2, 0, door);
+  box(4.4, 0.3, 0.4, 0xffd54a, sd * 2.2, 3.6, 0, door);
+  box(4.4, 0.3, 0.4, 0xffd54a, sd * 2.2, 0.8, 0, door);
+  box(0.3, 0.8, 0.45, 0xffd54a, sd * 0.4, 2.2, 0, door);
+}
+for (const x of [-3.3, -1.1, 1.1, 3.3]) obstacles.push({ x, z: WALL_Z, r: 1.1, gate: true });
+let gateSign = null, gateOpen = false, gateAnim = 1;
+function setGateSign(text, bg) {
+  if (gateSign) scene.remove(gateSign);
+  gateSign = textSprite(text, { px: 60, height: 1.3, bg });
+  gateSign.position.set(0, 7.1, WALL_Z); scene.add(gateSign);
+}
+setGateSign('🔒 プレゼントを5こ盗むと開く', 'rgba(0,0,0,0.6)');
+function openGate(instant) {
+  if (gateOpen) return;
+  gateOpen = true;
+  for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].gate) obstacles.splice(i, 1);
+  gateAnim = instant ? 1 : 0;
+  setGateSign('🔓 奥のエリア', 'rgba(214,160,0,0.9)');
+}
+
+// --- 木・プレゼント箱・雪だるま ---
+function makeTree(x, z, s = 1, collide = true) {
+  const g = new THREE.Group();
+  cyl(0.35 * s, 0.45 * s, 1.2 * s, 0x7a4a24, 0, 0.6 * s, 0, g, 8);
+  const greens = [0x1f7a3a, 0x23894a, 0x2a9a55];
+  for (let k = 0; k < 3; k++) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry((2.0 - k * 0.5) * s, 1.9 * s, 8), mat(greens[k]));
+    cone.position.y = (1.7 + k * 1.15) * s; cone.castShadow = true; g.add(cone);
+  }
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.35 * s), new THREE.MeshLambertMaterial({ color: 0xffd700, emissive: 0x665500 }));
+  star.position.y = 4.9 * s; g.add(star);
+  const balls = [0xe53935, 0xffd54a, 0x42a5f5, 0xffffff];
+  for (let k = 0; k < 6; k++) {
+    const a = k * 2.2 + x, hy = 1.3 + (k % 3) * 1.1;
+    const rr = (1.75 - (k % 3) * 0.5) * 0.8 * s;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.17 * s, 8, 6), mat(balls[k % 4]));
+    b.position.set(Math.cos(a) * rr, hy * s, Math.sin(a) * rr); g.add(b);
+  }
+  g.position.set(x, 0, z);
+  scene.add(g);
+  if (collide) obstacles.push({ x, z, r: 1.3 * s });
+}
+function makeGift(x, z, color, ribbon) {
+  const g = new THREE.Group();
+  box(1.9, 1.6, 1.9, color, 0, 0.8, 0, g);
+  box(1.95, 1.62, 0.35, ribbon, 0, 0.8, 0, g);
+  box(0.35, 1.62, 1.95, ribbon, 0, 0.8, 0, g);
+  box(0.9, 0.35, 0.35, ribbon, 0, 1.75, 0, g).rotation.y = 0.6;
+  g.position.set(x, 0, z); g.rotation.y = x * 0.37;
+  scene.add(g);
+  obstacles.push({ x, z, r: 1.3 });
+}
+function makeSnowman(x, z) {
+  const g = new THREE.Group();
+  const s1 = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 12), mat(0xffffff)); s1.position.y = 1; s1.castShadow = true; g.add(s1);
+  const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), mat(0xffffff)); s2.position.y = 2.6; s2.castShadow = true; g.add(s2);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 8), mat(0xff8a00)); nose.rotation.x = Math.PI / 2; nose.position.set(0, 2.6, 0.9); g.add(nose);
+  box(0.12, 0.12, 0.05, 0x222222, -0.25, 2.85, 0.68, g); box(0.12, 0.12, 0.05, 0x222222, 0.25, 2.85, 0.68, g);
+  cyl(0.55, 0.55, 0.6, 0x222222, 0, 3.55, 0, g); cyl(0.8, 0.8, 0.08, 0x222222, 0, 3.25, 0, g);
+  box(1.6, 0.2, 0.3, 0xe53935, 0, 2.0, 0.2, g);
+  g.position.set(x, 0, z); scene.add(g);
+  obstacles.push({ x, z, r: 1.2 });
+}
+[[-14, -8], [-6, -4], [5, -9], [14, -3], [-18, 4], [-9, 8], [0, 4], [10, 7], [19, 10], [-14, 15], [-4, 16], [7, 17], [21, 15],
+ [-20, -16], [20, -16], [-23, 21], [23, 22], [-25, -30], [25, -30]].forEach(([x, z]) => makeTree(x, z));
+function makeRock(x, z, s = 1) {
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3 * s, 0), mat(0xdbe7f5));
+  m.scale.set(1, 0.7, 1); m.position.set(x, 0.6 * s, z); m.rotation.set(x, z, 0);
+  m.castShadow = true; m.receiveShadow = true; scene.add(m);
+  const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0 * s, 0), mat(0xffffff));
+  cap.scale.set(1, 0.45, 1); cap.position.set(x, 1.15 * s, z); scene.add(cap);
+  obstacles.push({ x, z, r: 1.3 * s });
+}
+makeRock(-2, -12);
+makeRock(10, -15);
+makeRock(-11, -1, 1.1);
+makeRock(3, 11);
+makeSnowman(-13.5, 21.5);
+
+// --- ランニングマシーン ---
+const beltTex = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#1f1f1f'; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = '#3d3d3d'; for (let i = 0; i < 64; i += 16) x.fillRect(0, i, 64, 6);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 5); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const tmFrameMat = new THREE.MeshStandardMaterial({ color: 0x42a5f5, roughness: 0.4, metalness: 0.3 });
+const treadmill = (() => {
+  const g = new THREE.Group();
+  const part = (w, h, d, x, y, z, m = tmFrameMat) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  part(2.9, 0.4, 4.6, 0, 0.2, 0);
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 4.3), new THREE.MeshLambertMaterial({ map: beltTex }));
+  belt.position.y = 0.43; belt.receiveShadow = true; g.add(belt);
+  part(0.18, 1.8, 0.18, -1.25, 1.1, -2.1); part(0.18, 1.8, 0.18, 1.25, 1.1, -2.1);
+  part(2.68, 0.18, 0.18, 0, 1.95, -2.1);
+  part(0.14, 0.14, 1.7, -1.25, 1.55, -1.3); part(0.14, 0.14, 1.7, 1.25, 1.55, -1.3);
+  part(1.5, 0.72, 0.22, 0, 2.3, -2.15, mat(0x263238)).rotation.x = -0.4;
+  part(1.2, 0.45, 0.05, 0, 2.32, -2.02, new THREE.MeshBasicMaterial({ color: 0x00e676 })).rotation.x = -0.4;
+  g.position.set(TM.x, 0, TM.z);
+  scene.add(g);
+  return { g, label: null, upSign: null };
+})();
+function refreshTreadmill() {
+  const lv = TM_LEVELS[save.tmRank];
+  if (!lv.rainbow) tmFrameMat.color.setHex(lv.color);
+  tmFrameMat.emissive.setHex(save.tmRank >= 4 ? 0x223344 : 0x000000);
+  if (treadmill.label) treadmill.g.remove(treadmill.label);
+  treadmill.label = textSprite(`${lv.name}  +${lv.gain}/秒`, lv.rainbow ? { px: 52, height: 0.75, rainbow: true } : { px: 52, height: 0.75, color: lv.css });
+  treadmill.label.position.set(0, 3.4, -2.1);
+  treadmill.g.add(treadmill.label);
+  if (!treadmill.upSign) {
+    treadmill.upSign = textSprite('⬆️ ランクアップできる！', { px: 56, height: 0.85, color: '#7dffb0', bg: 'rgba(0,120,60,0.75)' });
+    treadmill.g.add(treadmill.upSign);
+  }
+  treadmill.upSign.visible = canRankUp();
+}
+const canRankUp = () => save.tmRank < Math.min(TM_LEVELS.length - 1, countAll());
+const trainCap = () => TM_LEVELS[save.tmRank].cap;
+const tmSign = textSprite('🏃 トレーニング', { px: 64, height: 1.2, bg: 'rgba(255,111,0,0.85)' });
+tmSign.position.set(TM.x, 5.4, TM.z - 2.1);
+scene.add(tmSign);
+
+// 頭の上に浮かぶ「+1」などの文字
+const floaters = [];
+refreshTreadmill();
+function rankUp() {
+  if (!canRankUp()) return;
+  save.tmRank++;
+  writeSave();
+  refreshTreadmill();
+  const lv = TM_LEVELS[save.tmRank];
+  sfx.hatch();
+  confetti(50);
+  const ft = textSprite('RANK UP!', { px: 72, height: 1.2, rainbow: true, bg: null });
+  ft.position.set(TM.x, 4.5, TM.z - 1); scene.add(ft); floaters.push({ s: ft, t: 0 });
+  toast(`🏃 ランニングマシーンが<br><b>${lv.name}</b> になった！<br><span style="font-size:22px">1秒で +${lv.gain}、上限は +${lv.cap} まで</span>`, 3200);
+  updateRankBtn();
+}
+function updateRankBtn() {
+  const near = distXZ(player.g.position, TM) < 6 && started && !modalOpen && !hatching && !player.carrying;
+  document.getElementById('rankBtn').classList.toggle('hidden', !(near && canRankUp()));
+}
+document.getElementById('rankBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); rankUp(); });
+function floatText(text, color) {
+  const s = textSprite(text, { px: 64, height: 0.9, color, bg: null });
+  s.position.set(player.g.position.x, 4.6, player.g.position.z);
+  scene.add(s);
+  floaters.push({ s, t: 0 });
+}
+makeSnowman(15, 31);
+// まわりの飾りの森（当たり判定なし）
+for (let x = -36; x <= 36; x += 6) { makeTree(x, -76, 1.3, false); makeTree(x + 3, 40, 1.3, false); }
+for (let z = -72; z <= 36; z += 6) { makeTree(-34, z, 1.3, false); makeTree(34, z + 3, 1.3, false); }
+
+// 雪
+const SNOW_N = 700;
+const snowGeo = new THREE.BufferGeometry();
+const snowPos = new Float32Array(SNOW_N * 3);
+for (let i = 0; i < SNOW_N; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 80;
+  snowPos[i * 3 + 1] = Math.random() * 25;
+  snowPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+}
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.22, transparent: true, opacity: 0.9 }));
+scene.add(snow);
+
+// タップ地点のマーカー
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 24), new THREE.MeshBasicMaterial({ color: 0x00e676, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+marker.rotation.x = -Math.PI / 2; marker.visible = false;
+scene.add(marker);
+
+// =====================================================================
+// キャラクター（ブロック体型）
+// =====================================================================
+function makeBlocky(c) {
+  const g = new THREE.Group();
+  const body = new THREE.Group(); g.add(body);
+  const legL = new THREE.Group(); legL.position.set(-0.28, 1, 0); box(0.5, 1, 0.55, c.pants, 0, -0.5, 0, legL); body.add(legL);
+  const legR = new THREE.Group(); legR.position.set(0.28, 1, 0); box(0.5, 1, 0.55, c.pants, 0, -0.5, 0, legR); body.add(legR);
+  box(1.12, 1.1, 0.6, c.shirt, 0, 1.55, 0, body);
+  const armL = new THREE.Group(); armL.position.set(-0.8, 2.05, 0); box(0.45, 0.8, 0.5, c.shirt, 0, -0.35, 0, armL); box(0.42, 0.3, 0.47, c.skin, 0, -0.9, 0, armL); body.add(armL);
+  const armR = new THREE.Group(); armR.position.set(0.8, 2.05, 0); box(0.45, 0.8, 0.5, c.shirt, 0, -0.35, 0, armR); box(0.42, 0.3, 0.47, c.skin, 0, -0.9, 0, armR); body.add(armR);
+  const head = new THREE.Group(); head.position.set(0, 2.55, 0);
+  box(0.82, 0.82, 0.82, c.skin, 0, 0, 0, head);
+  box(0.13, 0.18, 0.03, 0x1b1b1b, -0.18, 0.08, 0.42, head);
+  box(0.13, 0.18, 0.03, 0x1b1b1b, 0.18, 0.08, 0.42, head);
+  box(0.32, 0.07, 0.03, 0x1b1b1b, 0, -0.17, 0.42, head);
+  body.add(head);
+  scene.add(g);
+  return { g, body, legL, legR, armL, armR, head, phase: 0, arms: 0 };
+}
+function animateBlocky(ch, moving, rate, dt, armsUp = false) {
+  if (moving) ch.phase += dt * rate;
+  const a = moving ? Math.sin(ch.phase) * 0.8 : 0;
+  const k = Math.min(1, dt * 14);
+  ch.legL.rotation.x += (a - ch.legL.rotation.x) * k;
+  ch.legR.rotation.x += (-a - ch.legR.rotation.x) * k;
+  const armT = armsUp ? -Math.PI * 0.92 : null;
+  ch.armL.rotation.x += ((armT ?? -a * 0.8) - ch.armL.rotation.x) * k;
+  ch.armR.rotation.x += ((armT ?? a * 0.8) - ch.armR.rotation.x) * k;
+  ch.body.position.y = moving ? Math.abs(Math.sin(ch.phase)) * 0.1 : 0;
+}
+
+// --- けい ---
+// 毛並みのテクスチャ（灰色・背中に濃いすじ）
+function furTexture(base, dark, light, stripe) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = base; x.fillRect(0, 0, 256, 128);
+  if (stripe) { // u=0.75 が背中
+    const g = x.createLinearGradient(150, 0, 234, 0);
+    g.addColorStop(0, 'rgba(40,40,40,0)'); g.addColorStop(0.5, 'rgba(40,40,40,0.75)'); g.addColorStop(1, 'rgba(40,40,40,0)');
+    x.fillStyle = g; x.fillRect(150, 0, 84, 128);
+  }
+  for (let i = 0; i < 2600; i++) {
+    x.strokeStyle = Math.random() < 0.5 ? dark : light;
+    x.globalAlpha = 0.25 + Math.random() * 0.35;
+    const px = Math.random() * 256, py = Math.random() * 128;
+    x.beginPath(); x.moveTo(px, py); x.lineTo(px + (Math.random() - 0.5) * 3, py + 3 + Math.random() * 4); x.stroke();
+  }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+function makeHamster() {
+  const g = new THREE.Group();
+  const body = new THREE.Group(); g.add(body);
+  const furMat = new THREE.MeshLambertMaterial({ map: furTexture('#8c8a88', '#5a5856', '#b5b2ae', true) });
+  const headMat = new THREE.MeshLambertMaterial({ map: furTexture('#8f8d8a', '#605e5b', '#b9b6b2', false) });
+  const lightMat = new THREE.MeshLambertMaterial({ map: furTexture('#c4c1bd', '#9c9995', '#e2dfdb', false) });
+  const pinkMat = new THREE.MeshLambertMaterial({ color: 0xd9a8a2 });
+  const footMat = new THREE.MeshLambertMaterial({ color: 0xe9e3df });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.05, metalness: 0.2 });
+  const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const ball = (r, m, x, y, z, sx = 1, sy = 1, sz = 1, parent = body) => {
+    const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), m);
+    o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; parent.add(o); return o;
+  };
+  // からだ・おなか
+  ball(1, furMat, 0, 1.2, 0, 0.95, 1.1, 0.85);
+  ball(0.8, lightMat, 0, 1.05, 0.3, 0.85, 1.0, 0.6);
+  // 足
+  const legL = new THREE.Group(); legL.position.set(-0.4, 0.42, 0.12); body.add(legL);
+  const legR = new THREE.Group(); legR.position.set(0.4, 0.42, 0.12); body.add(legR);
+  ball(0.2, footMat, 0, -0.24, 0.06, 1.1, 1.0, 1.4, legL);
+  ball(0.2, footMat, 0, -0.24, 0.06, 1.1, 1.0, 1.4, legR);
+  // 前足（胸の前）
+  const armL = new THREE.Group(); armL.position.set(-0.5, 1.55, 0.55); body.add(armL);
+  const armR = new THREE.Group(); armR.position.set(0.5, 1.55, 0.55); body.add(armR);
+  ball(0.17, pinkMat, 0, -0.22, 0.05, 1, 1.5, 1, armL);
+  ball(0.17, pinkMat, 0, -0.22, 0.05, 1, 1.5, 1, armR);
+  // あたま
+  const head = new THREE.Group(); head.position.set(0, 2.15, 0.05); body.add(head);
+  ball(0.82, headMat, 0, 0, 0, 1.08, 0.92, 0.95, head);
+  ball(0.36, lightMat, -0.42, -0.25, 0.45, 1, 0.85, 0.8, head);
+  ball(0.36, lightMat, 0.42, -0.25, 0.45, 1, 0.85, 0.8, head);
+  for (const sd of [-1, 1]) {
+    ball(0.31, eyeMat, sd * 0.4, 0.1, 0.56, 1, 1.05, 0.6, head);
+    ball(0.045, shineMat, sd * 0.4 + 0.1, 0.24, 0.73, 1, 1, 1, head);
+    ball(0.26, headMat, sd * 0.6, 0.62, -0.05, 1, 1, 0.45, head);
+    ball(0.16, pinkMat, sd * 0.6, 0.62, 0.02, 1, 1, 0.4, head);
+  }
+  ball(0.09, pinkMat, 0, -0.1, 0.8, 1.2, 0.9, 1, head);
+  scene.add(g);
+  return { g, body, legL, legR, armL, armR, head, phase: 0, arms: 0 };
+}
+const player = makeHamster();
+const playerTag = textSprite(PLAYER_NAME, { px: 60, height: 0.9 });
+playerTag.position.y = 3.6; player.g.add(playerTag);
+player.g.position.copy(SPAWN);
+player.g.rotation.y = Math.PI;
+
+// --- サンタ ---
+function makeSanta() {
+  const s = makeBlocky({ skin: 0xffd2a6, shirt: 0xd62828, pants: 0xb71c1c });
+  box(1.16, 0.2, 0.64, 0x1b1b1b, 0, 1.2, 0, s.body);
+  box(0.3, 0.24, 0.05, 0xffd54a, 0, 1.2, 0.33, s.body);
+  box(1.16, 0.15, 0.64, 0xffffff, 0, 1.03, 0, s.body);
+  box(0.12, 0.7, 0.05, 0xffffff, 0, 1.6, 0.31, s.body);
+  box(0.86, 0.5, 0.25, 0xffffff, 0, -0.3, 0.36, s.head);
+  box(0.6, 0.12, 0.08, 0xf0f0f0, 0, -0.08, 0.47, s.head);
+  box(0.92, 0.2, 0.92, 0xffffff, 0, 0.47, 0, s.head);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.0, 12), mat(0xd62828));
+  hat.position.set(0, 1.0, -0.05); hat.rotation.x = -0.25; hat.castShadow = true; s.head.add(hat);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(0xffffff));
+  pom.position.set(0, 1.45, -0.2); s.head.add(pom);
+  s.g.scale.setScalar(1.3);
+  const tag = textSprite('サンタ', { px: 60, height: 0.75, color: '#ff5252' });
+  tag.position.y = 3.95; s.g.add(tag);
+  return s;
+}
+
+// --- トナカイ（見張り役） ---
+function makeReindeer(scale = 1, withTag = true, sleigh = false) {
+  const g = new THREE.Group();
+  const body = new THREE.Group(); g.add(body);
+  const brown = 0x8d5a34, dark = 0x5d3a1e;
+  box(1.0, 0.9, 1.9, brown, 0, 1.35, 0, body);
+  box(0.9, 0.3, 1.0, 0xe8d2b0, 0, 1.0, 0.2, body);
+  const legs = [];
+  [[-0.32, 0.7], [0.32, 0.7], [-0.32, -0.7], [0.32, -0.7]].forEach(([x, z]) => {
+    const l = new THREE.Group(); l.position.set(x, 0.95, z);
+    box(0.28, 0.95, 0.28, dark, 0, -0.47, 0, l); body.add(l); legs.push(l);
+  });
+  box(0.45, 0.7, 0.45, brown, 0, 2.0, 0.85, body);
+  const head = new THREE.Group(); head.position.set(0, 2.4, 1.1); body.add(head);
+  box(0.6, 0.55, 0.85, brown, 0, 0, 0.1, head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshLambertMaterial({ color: 0xff1744, emissive: 0x880000 }));
+  nose.position.set(0, -0.02, 0.58); head.add(nose);
+  box(0.1, 0.12, 0.03, 0x111111, -0.2, 0.12, 0.42, head); box(0.1, 0.12, 0.03, 0x111111, 0.2, 0.12, 0.42, head);
+  [-1, 1].forEach(sd => {
+    box(0.1, 0.6, 0.1, 0xd7b98a, sd * 0.25, 0.5, -0.1, head);
+    box(0.45, 0.1, 0.1, 0xd7b98a, sd * 0.4, 0.75, -0.1, head);
+    box(0.1, 0.35, 0.1, 0xd7b98a, sd * 0.55, 0.95, -0.1, head);
+  });
+  box(0.25, 0.25, 0.3, 0xffffff, 0, 1.6, -1.0, body);
+  g.scale.setScalar(scale);
+  if (sleigh) {
+    const sl = new THREE.Group(); sl.position.set(0, 0, -3.4); g.add(sl);
+    box(1.9, 0.9, 2.4, 0xc62828, 0, 0.95, 0, sl);
+    box(1.9, 1.3, 0.3, 0xc62828, 0, 1.6, -1.1, sl);
+    box(2.0, 0.15, 2.5, 0xffd54a, 0, 1.45, 0, sl);
+    box(0.15, 0.15, 3.0, 0xffd54a, -0.8, 0.12, 0.1, sl); box(0.15, 0.15, 3.0, 0xffd54a, 0.8, 0.12, 0.1, sl);
+    box(0.15, 0.7, 0.15, 0xffd54a, -0.8, 0.45, 1.55, sl); box(0.15, 0.7, 0.15, 0xffd54a, 0.8, 0.45, 1.55, sl);
+    box(0.7, 0.6, 0.7, 0x2e7d32, -0.4, 1.75, 0.2, sl); box(0.6, 0.8, 0.6, 0x1565c0, 0.4, 1.85, -0.2, sl); box(0.5, 0.5, 0.5, 0xffd54a, 0, 2.3, 0.1, sl);
+    box(0.06, 0.06, 1.4, 0x5d3a1e, -0.4, 1.3, -1.6, g); box(0.06, 0.06, 1.4, 0x5d3a1e, 0.4, 1.3, -1.6, g);
+  }
+  if (withTag) { const tag = textSprite('トナカイ', { px: 60, height: 0.7, color: '#ffb36b' }); tag.position.y = 3.8; g.add(tag); }
+  scene.add(g);
+  return { g, body, legs, head, phase: 0 };
+}
+function animateQuad(q, moving, rate, dt) {
+  if (moving) q.phase += dt * rate;
+  const a = moving ? Math.sin(q.phase) * 0.7 : 0;
+  q.legs[0].rotation.x = a; q.legs[3].rotation.x = a;
+  q.legs[1].rotation.x = -a; q.legs[2].rotation.x = -a;
+  q.body.position.y = moving ? Math.abs(Math.sin(q.phase)) * 0.08 : 0;
+}
+
+// =====================================================================
+// ペット
+// =====================================================================
+function makePet(type) {
+  const g = new THREE.Group();
+  const eyes = (y, z, sp = 0.18) => { box(0.1, 0.12, 0.03, 0x111111, -sp, y, z, g); box(0.1, 0.12, 0.03, 0x111111, sp, y, z, g); };
+  switch (type) {
+    case 'chick':
+      box(0.9, 0.85, 0.85, 0xffe14d, 0, 0.5, 0, g); box(0.25, 0.15, 0.25, 0xff9800, 0, 0.55, 0.5, g); eyes(0.72, 0.43);
+      box(0.12, 0.4, 0.5, 0xffd21f, -0.5, 0.5, 0, g); box(0.12, 0.4, 0.5, 0xffd21f, 0.5, 0.5, 0, g); box(0.1, 0.25, 0.1, 0xffd21f, 0, 1.05, 0, g);
+      break;
+    case 'penguin':
+      box(0.85, 1.2, 0.75, 0x263238, 0, 0.7, 0, g); box(0.65, 0.85, 0.05, 0xffffff, 0, 0.6, 0.38, g);
+      box(0.22, 0.12, 0.25, 0xff9800, 0, 1.0, 0.45, g); eyes(1.15, 0.38); box(0.3, 0.1, 0.4, 0xff9800, -0.2, 0.05, 0.15, g); box(0.3, 0.1, 0.4, 0xff9800, 0.2, 0.05, 0.15, g);
+      break;
+    case 'fox':
+      box(0.7, 0.6, 1.1, 0xff8a3d, 0, 0.6, 0, g); box(0.75, 0.65, 0.65, 0xff8a3d, 0, 1.05, 0.55, g); box(0.4, 0.3, 0.3, 0xffffff, 0, 0.9, 0.95, g);
+      box(0.12, 0.1, 0.05, 0x111111, 0, 0.98, 1.1, g); eyes(1.15, 0.88);
+      box(0.2, 0.3, 0.12, 0xff8a3d, -0.22, 1.5, 0.5, g); box(0.2, 0.3, 0.12, 0xff8a3d, 0.22, 1.5, 0.5, g);
+      box(0.3, 0.3, 0.8, 0xff8a3d, 0, 0.85, -0.8, g).rotation.x = 0.5; box(0.3, 0.3, 0.25, 0xffffff, 0, 1.12, -1.15, g);
+      [[-0.22, 0.35], [0.22, 0.35], [-0.22, -0.35], [0.22, -0.35]].forEach(([x, z]) => box(0.18, 0.35, 0.18, 0x5d2e0f, x, 0.17, z, g));
+      break;
+    case 'bear':
+      box(1.1, 0.9, 1.4, 0xfafafa, 0, 0.75, 0, g); box(0.85, 0.75, 0.7, 0xfafafa, 0, 1.15, 0.85, g); box(0.18, 0.13, 0.05, 0x111111, 0, 1.05, 1.22, g);
+      eyes(1.3, 1.21); box(0.22, 0.22, 0.12, 0xfafafa, -0.32, 1.6, 0.8, g); box(0.22, 0.22, 0.12, 0xfafafa, 0.32, 1.6, 0.8, g);
+      [[-0.35, 0.45], [0.35, 0.45], [-0.35, -0.45], [0.35, -0.45]].forEach(([x, z]) => box(0.3, 0.35, 0.3, 0xeeeeee, x, 0.17, z, g));
+      break;
+    case 'reindeer': {
+      const r = makeReindeer(0.5, false);
+      scene.remove(r.g); g.add(r.g);
+      break;
+    }
+    case 'dragon': {
+      const m = new THREE.MeshStandardMaterial({ color: 0xffd54a, emissive: 0x6a4a00, metalness: 0.4, roughness: 0.4 });
+      const add = (w, h, d, x, y, z, mm = m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
+      add(0.9, 0.8, 1.4, 0, 0.8, 0); add(0.7, 0.65, 0.8, 0, 1.5, 0.8); add(0.5, 0.3, 0.4, 0, 1.4, 1.3);
+      eyes(1.65, 1.21, 0.2);
+      const pink = new THREE.MeshStandardMaterial({ color: 0xff6ec7, emissive: 0x551133 });
+      const wl = add(1.4, 0.08, 0.8, -0.95, 1.3, -0.1, pink); wl.rotation.z = 0.5;
+      const wr = add(1.4, 0.08, 0.8, 0.95, 1.3, -0.1, pink); wr.rotation.z = -0.5;
+      g.userData.wings = [wl, wr];
+      add(0.12, 0.4, 0.12, -0.2, 2.0, 0.7, pink); add(0.12, 0.4, 0.12, 0.2, 2.0, 0.7, pink);
+      add(0.3, 0.3, 1.0, 0, 0.7, -1.1);
+      [[-0.3, 0.4], [0.3, 0.4], [-0.3, -0.4], [0.3, -0.4]].forEach(([x, z]) => add(0.25, 0.45, 0.25, x, 0.22, z));
+      const light = new THREE.PointLight(0xffe08a, 2, 8); light.position.y = 2; g.add(light);
+      break;
+    }
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+// =====================================================================
+// プレゼント（中身はペット）
+// =====================================================================
+function makeEggMesh(def) {
+  // プレゼント箱（中心が原点、底は y=-0.65）
+  const g = new THREE.Group();
+  const m = def.divine
+    ? new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.2, metalness: 0.6, emissive: 0xb36b00, emissiveIntensity: 0.35 })
+    : new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.45, metalness: 0.05, emissive: def.glow ?? 0x000000 });
+  const rm = def.divine
+    ? new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3c4, emissiveIntensity: 0.5, metalness: 0.2, roughness: 0.2 })
+    : new THREE.MeshStandardMaterial({ color: def.spot, roughness: 0.3 });
+  const add = (geo, material, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+  add(new THREE.BoxGeometry(1.5, 1.3, 1.5), m, 0, 0, 0);
+  add(new THREE.BoxGeometry(1.53, 1.31, 0.3), rm, 0, 0, 0);
+  add(new THREE.BoxGeometry(0.3, 1.31, 1.53), rm, 0, 0, 0);
+  const lid = new THREE.Group(); lid.position.y = 0.65; g.add(lid);
+  add(new THREE.BoxGeometry(1.66, 0.32, 1.66), m, 0, 0.16, 0, lid);
+  add(new THREE.BoxGeometry(1.69, 0.33, 0.32), rm, 0, 0.16, 0, lid);
+  add(new THREE.BoxGeometry(0.32, 0.33, 1.69), rm, 0, 0.16, 0, lid);
+  const bowGeo = new THREE.TorusGeometry(0.26, 0.09, 8, 16);
+  const b1 = add(bowGeo, rm, -0.24, 0.55, 0, lid); b1.rotation.set(0, 0, 0.5);
+  const b2 = add(bowGeo, rm, 0.24, 0.55, 0, lid); b2.rotation.set(0, 0, -0.5);
+  add(new THREE.SphereGeometry(0.13, 10, 8), rm, 0, 0.4, 0, lid);
+  g.scale.setScalar(def.size);
+  g.userData.mat = m;
+  g.userData.lid = lid;
+  return g;
+}
+
+const eggs = EGG_DEFS.map((def, idx) => {
+  const root = new THREE.Group();
+  const mesh = makeEggMesh(def);
+  root.add(mesh);
+  const label = textSprite(def.divine ? '✨ Divine ✨' : def.name, def.divine ? { px: 60, height: 0.9, rainbow: true } : { px: 56, height: 0.75, color: def.labelColor ?? def.css, ...(def.labelBg ? { bg: def.labelBg } : {}) });
+  label.position.y = def.size * 1.1 + 0.75;
+  root.add(label);
+  scene.add(root);
+  const home = pedestalPos(idx);
+  home.y = PED_H[idx] + def.size * 0.65;
+  return { def, idx, root, mesh, label, home, state: 'pedestal', extras: null };
+});
+function placeEggHome(e) {
+  e.root.position.copy(e.home);
+  e.root.rotation.set(0, 0, 0);
+  e.mesh.rotation.set(0, 0, 0);
+  e.root.scale.setScalar(1);
+  e.label.visible = true;
+  e.state = 'pedestal';
+}
+
+// ディバインの演出（光の柱・光の輪・ライト）
+function buildDivineExtras(e) {
+  const p = e.home;
+  const g = new THREE.Group();
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.2, 40, 24, 1, true), beamMat);
+  beam.position.set(p.x, 20, p.z); g.add(beam);
+  const rings = [1.7, 2.2].map((r, i) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.06, 8, 48), new THREE.MeshBasicMaterial({ color: i ? 0xfff3b0 : 0xffd54a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending }));
+    ring.position.copy(p); g.add(ring); return ring;
+  });
+  const light = new THREE.PointLight(0xffe08a, 1.5, 12);
+  light.position.set(p.x, p.y + 1.5, p.z); g.add(light);
+  scene.add(g);
+  e.extras = { g, beamMat, rings, light };
+}
+
+// キラキラの粒（ディバイン・プレゼントのまわり）
+const SPARK_N = 160;
+const sparkTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,240,180,0.8)'); gr.addColorStop(1, 'rgba(255,220,120,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(30, 2, 4, 60); x.fillRect(2, 30, 60, 4);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const sparkGeo = new THREE.BufferGeometry();
+const sparkPos = new Float32Array(SPARK_N * 3), sparkCol = new Float32Array(SPARK_N * 3);
+const SPARK_COLORS = [[1, 1, 1], [1, 0.85, 0.3], [1, 0.95, 0.6], [0.8, 0.95, 1]];
+const sparkSeed = Array.from({ length: SPARK_N }, () => ({
+  a: Math.random() * Math.PI * 2, r: 0.5 + Math.random() * 2.0, y: Math.random() * 4, v: 0.4 + Math.random() * 1.2,
+  w: (Math.random() - 0.5) * 2, ph: Math.random() * Math.PI * 2, c: SPARK_COLORS[Math.floor(Math.random() * 4)],
+}));
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
+const sparkles = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.85, map: sparkTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+sparkles.visible = false; sparkles.frustumCulled = false;
+scene.add(sparkles);
+const starTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  x.translate(32, 32); x.beginPath();
+  for (let i = 0; i < 8; i++) { const r = i % 2 ? 9 : 28, a = (i / 8) * Math.PI * 2 - Math.PI / 2; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  x.closePath(); x.fillStyle = '#ffd54a'; x.fill(); x.lineWidth = 3; x.strokeStyle = '#ffffff'; x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const stars = Array.from({ length: 8 }, (_, i) => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, depthWrite: false }));
+  sp.userData = { a: (i / 8) * Math.PI * 2, r: 1.6 + (i % 3) * 0.35, h: (i % 4) * 0.6 - 0.6, ph: i * 1.3 };
+  scene.add(sp); sp.visible = false; return sp;
+});
+function updateSparkles() {
+  const e0 = eggs[5];
+  for (const sp of stars) {
+    sp.visible = e0.root.visible;
+    if (!sp.visible) continue;
+    const u = sp.userData, a = u.a + clockT * 1.2;
+    sp.position.set(e0.root.position.x + Math.cos(a) * u.r, e0.root.position.y + u.h + Math.sin(clockT * 2 + u.ph) * 0.3, e0.root.position.z + Math.sin(a) * u.r);
+    const sc = 0.25 + 0.4 * Math.max(0, Math.sin(clockT * 4 + u.ph));
+    sp.scale.set(sc, sc, 1);
+    sp.material.rotation = clockT * 2 + u.ph;
+  }
+  const e = eggs[5];
+  sparkles.visible = e.root.visible;
+  if (!sparkles.visible) return;
+  sparkles.position.set(e.root.position.x, e.root.position.y - 1.2, e.root.position.z);
+  for (let i = 0; i < SPARK_N; i++) {
+    const sd = sparkSeed[i];
+    const ang = sd.a + clockT * sd.w;
+    sparkPos[i * 3] = Math.cos(ang) * sd.r;
+    sparkPos[i * 3 + 1] = (sd.y + clockT * sd.v) % 4;
+    sparkPos[i * 3 + 2] = Math.sin(ang) * sd.r;
+    const tw = 0.15 + 0.85 * Math.max(0, Math.sin(clockT * 5 + sd.ph));
+    sparkCol[i * 3] = sd.c[0] * tw; sparkCol[i * 3 + 1] = sd.c[1] * tw; sparkCol[i * 3 + 2] = sd.c[2] * tw;
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+  sparkGeo.attributes.color.needsUpdate = true;
+}
+
+// =====================================================================
+// 見張り（サンタ・トナカイ）
+// =====================================================================
+const guards = [];
+const fatigue = () => Math.min(catchStreak, 4) * 1.2;
+// 寝ている見張り：プレゼントを盗むと起きて追いかけ、見失うと寝床にもどって寝る
+class Guard {
+  constructor(o) {
+    Object.assign(this, o);
+    this.state = 'sleep';
+    this.t = 0;
+    this.pos = this.model.g.position;
+    this.alert = textSprite('!', { px: 110, height: 1.6, color: '#ff3b30', bg: null });
+    this.alert.position.y = this.tagY + 1.2; this.alert.visible = false; this.model.g.add(this.alert);
+    this.lost = textSprite('?', { px: 110, height: 1.4, color: '#ffe066', bg: null });
+    this.lost.position.y = this.tagY + 1.2; this.lost.visible = false; this.model.g.add(this.lost);
+    this.zzz = textSprite('Z z z', { px: 64, height: 1.0, color: '#bfe3ff', bg: null });
+    this.zzz.position.copy(this.zzzPos); scene.add(this.zzz);
+    this.pos.copy(this.bed);
+    this.model.g.rotation.y = this.bedRotY;
+    this.setPose(1);
+    guards.push(this);
+  }
+  clampZone(p) { p.z = Math.min(p.z, this.leashZ(), 23.5); }
+  moveTo(t, speed, dt) {
+    const dx = t.x - this.pos.x, dz = t.z - this.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.05) return 0;
+    const step = Math.min(d, speed * SPEED_SCALE * dt);
+    this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step;
+    let diff = Math.atan2(dx, dz) - this.model.g.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    this.model.g.rotation.y += diff * Math.min(1, dt * 12);
+    collide(this.pos, 0.9);
+    this.clampZone(this.pos);
+    return d;
+  }
+  wake() { this.state = 'waking'; this.t = 0; sfx.alert(); toast(this.wakeMsg, 1800); }
+  goHome() { if (['chase', 'search', 'waking'].includes(this.state)) { this.state = 'return'; this.setPose(0); } }
+  update(dt) {
+    const m = this.model, pp = player.g.position;
+    const want = this.wantsChase();
+    let moving = false;
+    switch (this.state) {
+      case 'sleep':
+        this.setPose(1);
+        if (want) this.wake();
+        break;
+      case 'waking': {
+        this.t += dt;
+        const k = Math.min(1, this.t / this.wakeTime());
+        this.setPose(1 - k);
+        if (k >= 1) this.state = 'chase';
+        break;
+      }
+      case 'chase':
+        if (!want) { this.state = 'search'; this.t = 1.3; }
+        else { this.moveTo(pp, this.chaseSpeed(), dt); moving = true; }
+        break;
+      case 'search':
+        this.t -= dt;
+        if (want) this.state = 'chase';
+        else if (this.t <= 0) this.state = 'return';
+        break;
+      case 'return':
+        if (want) { this.state = 'chase'; break; }
+        moving = true;
+        if (this.moveTo(this.bed, 10, dt) < 0.3) { this.state = 'lying'; this.t = 0; }
+        break;
+      case 'lying': {
+        this.t += dt;
+        const k = Math.min(1, this.t / 0.6);
+        let diff = this.bedRotY - m.g.rotation.y;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        m.g.rotation.y += diff * Math.min(1, dt * 10);
+        this.pos.x += (this.bed.x - this.pos.x) * k; this.pos.z += (this.bed.z - this.pos.z) * k;
+        this.setPose(k);
+        if (want) this.wake();
+        else if (k >= 1) { m.g.rotation.y = this.bedRotY; this.state = 'sleep'; }
+        break;
+      }
+    }
+    const asleep = this.state === 'sleep';
+    this.zzz.visible = asleep;
+    if (asleep) { this.zzz.position.y = this.zzzPos.y + Math.sin(clockT * 1.5) * 0.25; this.zzz.material.opacity = 0.6 + Math.sin(clockT * 2) * 0.4; }
+    this.alert.visible = this.state === 'waking' || this.state === 'chase';
+    if (this.alert.visible) this.alert.position.y = this.tagY + 1.2 + Math.abs(Math.sin(clockT * 10)) * 0.3;
+    this.lost.visible = this.state === 'search';
+    if (['chase', 'search', 'return'].includes(this.state)) this.animate(moving, moving ? 14 : 0, dt);
+    if (this.state === 'chase' && player.invuln <= 0 && distXZ(this.pos, pp) < this.catchR) caught(this);
+  }
+}
+function chaseOK(pp, maxZ) { return !hatching && player.invuln <= 0 && !inBase(pp) && pp.z < maxZ; }
+
+// エリア1：ソリのついたトナカイ
+const reindeer = new Guard({
+  model: makeReindeer(1.05, true, true), tagY: 2.9, catchR: 1.7, name: 'トナカイ',
+  bed: new THREE.Vector3(NEST.x, 0, NEST.z + 2), bedRotY: 0, zzzPos: new THREE.Vector3(NEST.x + 1.4, 3.0, NEST.z + 2.6),
+  wakeMsg: '🦌 トナカイが目をさました！ にげろ〜！',
+  wakeTime: () => (divineMode() ? 0.5 : 0.75),
+  chaseSpeed: () => (divineMode() ? 16 : 13 + 2 * countFive()) - fatigue(),
+  leashZ: () => 23.5, // 陣地の手前まで
+  wantsChase() {
+    const c = player.carrying, pp = player.g.position;
+    if (!c || !chaseOK(pp, 99)) return false;
+    if (!c.def.divine) return true;
+    // ディバインを持って近くを通ると起きる
+    return (this.state !== 'sleep' && this.state !== 'lying') || distXZ(this.pos, pp) < 9;
+  },
+  setPose(k) {
+    const md = this.model;
+    md.body.position.y = -0.8 * k;
+    md.legs[0].rotation.x = md.legs[1].rotation.x = -1.4 * k;
+    md.legs[2].rotation.x = md.legs[3].rotation.x = 1.4 * k;
+    md.head.rotation.x = 0.45 * k;
+  },
+  animate(moving, rate, dt) { animateQuad(this.model, moving, rate, dt); },
+});
+
+// 奥のエリア：サンタ
+const santa = new Guard({
+  model: makeSanta(), tagY: 3.0, catchR: 1.55, name: 'サンタ',
+  bed: SANTA_BED, bedRotY: 0, zzzPos: new THREE.Vector3(SANTA_BED.x + 1.3, 2.6, SANTA_BED.z - 4.5),
+  wakeMsg: '🎅 サンタが目をさました！ にげろ〜！',
+  wakeTime: () => 0.45,
+  chaseSpeed: () => 21 - fatigue(),
+  leashZ: () => 23.5, // 陣地の手前まで
+  wantsChase() { const c = player.carrying; return !!c && c.def.divine && chaseOK(player.g.position, 99); },
+  setPose(k) { this.model.g.rotation.x = -Math.PI / 2 * k; this.pos.y = 0.95 * k; },
+  animate(moving, rate, dt) { animateBlocky(this.model, moving, rate, dt, false); },
+});
+
+// =====================================================================
+// 当たり判定
+// =====================================================================
+function collide(p, r) {
+  for (const o of obstacles) {
+    const dx = p.x - o.x, dz = p.z - o.z;
+    const d = Math.hypot(dx, dz), min = r + o.r;
+    if (d < min && d > 0.0001) { p.x = o.x + (dx / d) * min; p.z = o.z + (dz / d) * min; }
+  }
+  p.x = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, p.x));
+  p.z = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, p.z));
+}
+
+// =====================================================================
+// サウンド（効果音）
+// =====================================================================
+let actx = null;
+function initAudio() {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; }
+}
+function tone(freq, dur, type = 'sine', vol = 0.15, when = 0, endFreq = null) {
+  if (!actx) return;
+  const t = actx.currentTime + when;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  tap: () => tone(900, 0.06, 'sine', 0.05),
+  steal: () => { tone(660, 0.12, 'square', 0.08); tone(990, 0.2, 'square', 0.08, 0.1); },
+  alert: () => { tone(880, 0.1, 'square', 0.1); tone(880, 0.1, 'square', 0.1, 0.15); },
+  caught: () => tone(500, 0.6, 'sawtooth', 0.12, 0, 120),
+  wobble: () => tone(300, 0.08, 'triangle', 0.08),
+  hatch: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.13, i * 0.11)),
+  divine: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.5, 'sine', 0.12, i * 0.13)),
+  jump: () => tone(420, 0.15, 'square', 0.05, 0, 840),
+  up: () => { tone(700, 0.1, 'sine', 0.1); tone(1050, 0.15, 'sine', 0.1, 0.08); },
+};
+
+// =====================================================================
+// UI
+// =====================================================================
+const $ = id => document.getElementById(id);
+let toastTimer = null;
+function toast(html, ms = 2600) {
+  const t = $('toast');
+  t.innerHTML = html; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+function playerSpeed() { return 16 + 2 * countAll() + (save.train | 0); }
+function updateHUD() {
+  const n = countFive();
+  $('eggs').innerHTML = save.got[5] ? '🌈 ぜんぶクリア！' : divineMode() ? '✨ ディバイン・プレゼントを盗め！' : `🎁 ${n} / 5`;
+  const slow = player.carrying ? '<span class="slow">🐢 プレゼントが重い！</span>' : '';
+  const sp = player.carrying ? Math.round(playerSpeed() * player.carrying.def.carry) : playerSpeed();
+  $('speed').innerHTML = `⚡ Speed <span class="num">${sp}</span>${slow}`;
+}
+function rarBadge(el, def) {
+  el.textContent = def.name;
+  el.className = 'rar' + (def.divine ? ' rainbow' : '');
+  el.style.background = def.divine ? '' : def.css;
+}
+let modalOpen = false;
+function showHint(idx, onClose) {
+  const def = EGG_DEFS[idx];
+  modalOpen = true;
+  rarBadge($('hmRar'), def);
+  $('hmPet').textContent = def.emoji;
+  $('hintCard').classList.toggle('divine', !!def.divine);
+  if (def.divine) {
+    $('hmTitle').innerHTML = `<span class="rainbow-text">ディバイン・プレゼントから<br>${def.petName}が出てきた！</span>`;
+    $('hmLbl').textContent = '🎄 本物のメインプレゼントのありか';
+  } else {
+    $('hmTitle').textContent = `プレゼントから${def.petName}が出てきた！`;
+    $('hmLbl').textContent = `🗺️ 本物のプレゼントのありか（${idx + 1}こめ）`;
+  }
+  $('hmText').textContent = decodeHint(HINTS[idx]);
+  $('hintModal').classList.remove('hidden');
+  $('hmClose').onclick = () => {
+    $('hintModal').classList.add('hidden');
+    modalOpen = false;
+    if (onClose) onClose();
+  };
+}
+function showBook() {
+  modalOpen = true;
+  const list = $('bookList');
+  list.innerHTML = '';
+  EGG_DEFS.forEach((def, i) => {
+    const row = document.createElement('div');
+    row.className = 'book-row' + (save.got[i] ? '' : ' locked');
+    const badge = document.createElement('span'); rarBadge(badge, def);
+    const txt = document.createElement('span');
+    txt.textContent = save.got[i] ? `${def.emoji} ${decodeHint(HINTS[i])}` : (def.divine && !divineMode() ? (gateOpen ? '✨ 奥のエリアにあるよ！' : '？？？（ひみつのプレゼント）') : '🔒 まだ盗んでいない');
+    row.append(badge, txt);
+    list.append(row);
+  });
+  $('bookModal').classList.remove('hidden');
+}
+$('bookBtn').addEventListener('click', e => { e.stopPropagation(); showBook(); });
+$('bookClose').addEventListener('click', () => { $('bookModal').classList.add('hidden'); modalOpen = false; });
+
+function confetti(n = 120) {
+  const colors = ['#ff4d4d', '#ffd54a', '#4dff88', '#4dc3ff', '#c04dff', '#ffffff'];
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    d.className = 'confetti';
+    d.style.left = Math.random() * 100 + 'vw';
+    d.style.background = colors[i % colors.length];
+    d.style.animationDuration = 2.5 + Math.random() * 2.5 + 's';
+    d.style.animationDelay = Math.random() * 1.5 + 's';
+    document.body.append(d);
+    setTimeout(() => d.remove(), 7000);
+  }
+}
+
+// =====================================================================
+// 入力（Roblox風：左スティックで移動・右ドラッグでカメラ・ジャンプ・長押しで盗む）
+// =====================================================================
+const canvas = renderer.domElement;
+let pointerDown = false;
+const keys = new Set();
+let camYaw = 0, camPitch = 0.9, camDist = 26;
+let jumpQueued = false, stealHeld = false;
+const joyEl = $('joy'), knobEl = $('joyKnob'), promptEl = $('prompt');
+const JOY_R = 60;
+let joy = null;                 // { id, cx, cy, dx, dy }
+const camPtrs = new Map();      // カメラ操作中の指
+let pinchPrev = 0;
+const span = () => { const [a, b] = [...camPtrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+const clampDist = d => Math.max(10, Math.min(45, d));
+
+canvas.addEventListener('pointerdown', e => {
+  initAudio();
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+  // 画面の左下側をさわる → スティック
+  if (e.pointerType !== 'mouse' && !joy && e.clientX < window.innerWidth * 0.45 && e.clientY > window.innerHeight * 0.25) {
+    joy = { id: e.pointerId, cx: e.clientX, cy: e.clientY, dx: 0, dy: 0 };
+    joyEl.style.left = e.clientX + 'px'; joyEl.style.top = e.clientY + 'px';
+    joyEl.classList.add('on');
+    knobEl.style.transform = 'translate(-50%, -50%)';
+    return;
+  }
+  // それ以外 → カメラ（1本指で回転、2本指でズーム）
+  camPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pinchPrev = camPtrs.size === 2 ? span() : 0;
+});
+canvas.addEventListener('pointermove', e => {
+  if (joy && e.pointerId === joy.id) {
+    let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy;
+    const d = Math.hypot(dx, dy);
+    if (d > JOY_R) { dx *= JOY_R / d; dy *= JOY_R / d; }
+    joy.dx = dx; joy.dy = dy;
+    knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    return;
+  }
+  const p = camPtrs.get(e.pointerId);
+  if (!p) return;
+  if (camPtrs.size === 1) {
+    camYaw -= (e.clientX - p.x) * 0.007;
+    camPitch = Math.max(0.25, Math.min(1.35, camPitch + (e.clientY - p.y) * 0.005));
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (camPtrs.size === 2) { const sp = span(); if (pinchPrev > 0 && sp > 0) camDist = clampDist(camDist * pinchPrev / sp); pinchPrev = sp; }
+});
+const ptrUp = e => {
+  if (joy && e.pointerId === joy.id) {
+    joy = null; joyEl.classList.remove('on');
+    joyEl.style.left = ''; joyEl.style.top = '';
+    knobEl.style.transform = 'translate(-50%, -50%)';
+    return;
+  }
+  camPtrs.delete(e.pointerId);
+  pinchPrev = camPtrs.size === 2 ? span() : 0;
+};
+canvas.addEventListener('pointerup', ptrUp);
+canvas.addEventListener('pointercancel', ptrUp);
+canvas.addEventListener('wheel', e => { e.preventDefault(); camDist = clampDist(camDist * (1 + e.deltaY * 0.001)); }, { passive: false });
+window.addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (e.code === 'Space') { jumpQueued = true; e.preventDefault(); }
+  if (e.code === 'KeyE') stealHeld = true;
+});
+window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyE') stealHeld = false; });
+window.addEventListener('blur', () => { keys.clear(); stealHeld = false; });
+$('jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); jumpQueued = true; });
+promptEl.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); stealHeld = true; try { promptEl.setPointerCapture(e.pointerId); } catch (err) { /* noop */ } });
+for (const ev of ['pointerup', 'pointercancel']) promptEl.addEventListener(ev, () => { stealHeld = false; });
+function readInput() {
+  let x = 0, y = 0;
+  if (joy) { x = joy.dx / JOY_R; y = -joy.dy / JOY_R; }
+  if (keys.has('KeyW') || keys.has('ArrowUp')) y += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) y -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
+  const m = Math.hypot(x, y);
+  if (m > 1) { x /= m; y /= m; }
+  return { x, y, m: Math.min(1, m) };
+}
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+// =====================================================================
+// ゲーム進行
+// =====================================================================
+let started = false;
+let clockT = 0;
+let stealing = null;      // { egg, t }
+let hatching = null;      // { egg, t, pet, popped }
+let catchStreak = 0;
+let trainT = 0, tmNotice = null;
+player.target = null;
+player.jumpY = 0;
+player.vy = 0;
+player.carrying = null;
+player.invuln = 0;
+const pets = [];
+
+function caught(by) {
+  sfx.caught();
+  catchStreak++;
+  if (player.carrying) placeEggHome(player.carrying);
+  player.carrying = null;
+  stealing = null;
+  $('steal').style.display = 'none';
+  player.g.position.copy(SPAWN);
+  player.g.rotation.y = Math.PI;
+  player.target = null; marker.visible = false;
+  player.invuln = 2.0;
+  guards.forEach(g => g.goHome());
+  const who = by === santa ? '🎅 ホッホッホー！つかまえたぞ〜！' : '🦌 トナカイにつかまった！';
+  const train = save.train < trainCap() || canRankUp() ? '<br><span style="font-size:22px">🏃 ランニングマシーンで足をきたえよう！</span>' : '';
+  const tired = catchStreak >= 2 ? `<br><span style="font-size:22px">${by === santa ? 'サンタ' : 'トナカイ'}が少しつかれてきたみたい…（おそくなった）</span>` : '';
+  toast(who + (tired || train), 3200);
+  updateHUD();
+}
+
+function pickUp(egg) {
+  stealing = null;
+  $('steal').style.display = 'none';
+  egg.state = 'carried';
+  player.carrying = egg;
+  sfx.steal();
+  toast(`${egg.def.name}のプレゼントを盗んだ！<br><span style="font-size:22px">${PLAYER_NAME}の陣地まで運ぼう！</span>`, 2200);
+  updateHUD();
+}
+
+function deliver() {
+  const egg = player.carrying;
+  player.carrying = null;
+  egg.state = 'delivered';
+  const sp = slotPos(egg.idx);
+  egg.root.position.set(sp.x, 0.8 + egg.def.size * 0.65, sp.z);
+  egg.label.visible = false;
+  player.target = null; marker.visible = false; pointerDown = false;
+  hatching = { egg, t: 0, wob: 0 };
+  toast('プレゼントを開けるよ…！', 1600);
+  updateHUD();
+}
+
+function placePet(idx, pop = false) {
+  const def = EGG_DEFS[idx];
+  const pet = makePet(def.pet);
+  const sp = slotPos(idx);
+  pet.position.set(sp.x, 0.8, sp.z);
+  pet.rotation.y = 0;
+  const tag = textSprite(def.petName, def.divine ? { px: 52, height: 0.6, rainbow: true } : { px: 52, height: 0.6, color: def.labelColor ?? def.css, ...(def.labelBg ? { bg: def.labelBg } : {}) });
+  tag.position.y = idx === 5 ? 2.9 : 2.2; pet.add(tag);
+  scene.add(pet);
+  pets.push({ g: pet, idx, base: 0.8, popT: pop ? 0 : 1 });
+}
+
+function finishHatch() {
+  const { egg } = hatching;
+  const idx = egg.idx;
+  egg.root.visible = false;
+  const lid = egg.mesh.userData.lid; lid.position.set(0, 0.65, 0); lid.rotation.set(0, 0, 0);
+  if (egg.extras) { scene.remove(egg.extras.g); egg.extras = null; }
+  save.got[idx] = true;
+  writeSave();
+  catchStreak = 0;
+  placePet(idx, true);
+  refreshTreadmill();
+  if (EGG_DEFS[idx].divine) { sfx.divine(); confetti(160); } else sfx.hatch();
+  const before = playerSpeed() - 2;
+  hatching = null;
+  updateHUD();
+  setTimeout(() => {
+    showHint(idx, () => {
+      sfx.up();
+      if (idx === 5) {
+        confetti(200);
+        toast(`🎄 メリークリスマス、${PLAYER_NAME}！ 🎄<br><span style="font-size:22px">メインのプレゼントをさがしに行こう！</span>`, 6000);
+      } else if (countFive() === 5) {
+        spawnDivine();
+      } else {
+        const extra = canRankUp() ? '<br><span style="font-size:22px">🏃 ランニングマシーンがランクアップできるよ！</span>' : '';
+        toast(`⚡ Speed UP！ ${before} → ${playerSpeed()}<br><span style="font-size:22px">トナカイの足も速くなった…！ のこり ${5 - countFive()} こ</span>${extra}`, 3800);
+      }
+    });
+  }, 900);
+}
+
+function spawnDivine() {
+  const e = eggs[5];
+  placeEggHome(e);
+  e.root.visible = true;
+  buildDivineExtras(e);
+  openGate(false);
+  sfx.divine();
+  confetti(80);
+  updateHUD();
+  toast('🔓 <b>奥のエリア</b>が開いた！<br><span style="font-size:22px">✨ ディバイン・プレゼントと 🎅 サンタがいるぞ！<br>サンタは寝ているけど、盗むと本気で追いかけてくる！</span>', 5500);
+}
+
+// --- セーブデータから復元 ---
+eggs.forEach(e => {
+  if (save.got[e.idx]) { e.state = 'delivered'; e.root.visible = false; placePet(e.idx); }
+  else if (e.def.divine) { e.root.visible = false; e.state = 'hidden'; }
+  else placeEggHome(e);
+});
+if (countFive() === 5) openGate(true);
+if (divineMode()) { placeEggHome(eggs[5]); eggs[5].root.visible = true; buildDivineExtras(eggs[5]); }
+updateHUD();
+if (countAll() > 0 || save.train > 0) {
+  $('startBtn').textContent = 'つづきから！';
+  $('resetBtn1').classList.remove('hidden');
+}
+// 最初から遊ぶ（確認つき）
+document.querySelectorAll('.resetBtn').forEach(b => b.addEventListener('click', () => $('resetModal').classList.remove('hidden')));
+$('resetNo').addEventListener('click', () => $('resetModal').classList.add('hidden'));
+$('resetYes').addEventListener('click', () => {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* noop */ }
+  location.replace(location.pathname);
+});
+
+$('startBtn').addEventListener('click', () => {
+  initAudio();
+  $('startScreen').classList.add('hidden');
+  started = true;
+  sfx.hatch();
+  if (save.got[5]) toast(`ぜんぶクリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">📖 ヒント帳でいつでも見返せるよ</span>`, 4000);
+  else if (divineMode()) toast('✨ 奥のエリアのディバイン・プレゼントを盗もう！', 3000);
+  else toast('⬆️ 上のほうで<b>トナカイがねている</b>よ！<br>こっそりプレゼントを盗もう！', 3500);
+});
+
+// =====================================================================
+// メインループ
+// =====================================================================
+const camTarget = SPAWN.clone();
+let last = performance.now();
+
+function update(dt) {
+  clockT += dt;
+  const pp = player.g.position;
+
+  // --- けいの移動（スティック / WASD、カメラの向きが「前」） ---
+  let moving = false;
+  if (started && !modalOpen && !hatching) {
+    const inp = readInput();
+    if (inp.m > 0.12) {
+      const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
+      const dx = -sy * inp.y + cy * inp.x, dz = -cy * inp.y - sy * inp.x;
+      const dl = Math.hypot(dx, dz);
+      const sp = playerSpeed() * (player.carrying ? player.carrying.def.carry : 1) * SPEED_SCALE * inp.m;
+      const bx = pp.x, bz = pp.z;
+      pp.x += (dx / dl) * sp * dt; pp.z += (dz / dl) * sp * dt;
+      collide(pp, 0.6);
+      moving = Math.hypot(pp.x - bx, pp.z - bz) > sp * dt * 0.2;
+      let diff = Math.atan2(dx, dz) - player.g.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      player.g.rotation.y += diff * Math.min(1, dt * 14);
+    }
+  }
+  // --- ジャンプ ---
+  if (jumpQueued) {
+    if (player.jumpY <= 0 && started && !modalOpen && !hatching) { player.vy = 13; sfx.jump(); }
+    jumpQueued = false;
+  }
+  if (player.jumpY > 0 || player.vy > 0) {
+    player.vy -= 38 * dt;
+    player.jumpY = Math.max(0, player.jumpY + player.vy * dt);
+    if (player.jumpY === 0) player.vy = 0;
+  }
+  if (player.invuln > 0) {
+    player.invuln -= dt;
+    player.g.visible = player.invuln > 0 ? Math.floor(clockT * 12) % 2 === 0 : true;
+  }
+  // --- ランニングマシーン ---
+  const onTM = Math.abs(pp.x - TM.x) < 1.2 && Math.abs(pp.z - TM.z) < 2.1;
+  pp.y = (onTM ? 0.48 : 0) + player.jumpY;
+  let training = false;
+  if (onTM && started && !moving && player.jumpY === 0 && !player.carrying && !modalOpen && !hatching) {
+    training = true;
+    let diff = Math.PI - player.g.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    player.g.rotation.y += diff * Math.min(1, dt * 10);
+    trainT += dt;
+    if (trainT >= 1) {
+      trainT = 0;
+      const cap = trainCap();
+      if (save.train < cap) {
+        const g = Math.min(TM_LEVELS[save.tmRank].gain, cap - save.train);
+        save.train += g; writeSave(); updateHUD();
+        floatText(`+${g} Speed`, '#7dffb0');
+        sfx.up();
+      } else if (tmNotice !== 'cap') {
+        tmNotice = 'cap';
+        if (canRankUp()) toast('⬆️ ランクアップすると、もっときたえられるよ！', 2600);
+        else if (save.tmRank < TM_LEVELS.length - 1) toast('🏃 このランクではここまで！<br><span style="font-size:22px">プレゼントをぬすむとランクアップできるよ</span>', 3000);
+        else toast('⚡ トレーニングはMAX！ もうじゅうぶん速いぞ！', 2500);
+      }
+    }
+  } else { trainT = 0; if (!onTM) tmNotice = null; }
+  if (tmNotice === 'cap' && save.train < trainCap()) tmNotice = null;
+  beltTex.offset.y += dt * (training ? 3 : 0.4);
+  if (TM_LEVELS[save.tmRank].rainbow) tmFrameMat.color.setHSL((clockT * 0.2) % 1, 0.8, 0.6);
+  if (treadmill.upSign.visible) treadmill.upSign.position.set(0, 4.4 + Math.abs(Math.sin(clockT * 4)) * 0.3, -2.1);
+  updateRankBtn();
+  animateBlocky(player, moving || training, training ? 16 : 12, dt, !!player.carrying);
+
+  // --- プレゼントを盗む（近くに出る「盗む」を長押し） ---
+  let near = null;
+  if (started && !player.carrying && !hatching && !modalOpen) {
+    for (const e of eggs) {
+      if (e.state === 'pedestal' && e.root.visible && distXZ(pp, e.root.position) < (e.def.divine ? 3.2 : 2.6)) { near = e; break; }
+    }
+  }
+  if (near) {
+    if (!stealing || stealing.egg !== near) stealing = { egg: near, t: 0 };
+    const need = near.def.divine ? 1.3 : 0.8;
+    if (stealHeld) stealing.t += dt; else stealing.t = Math.max(0, stealing.t - dt * 2);
+    const v = near.root.position.clone(); v.y += 0.5; v.project(camera);
+    const sx = Math.min(window.innerWidth - 190, Math.max(10, (v.x + 1) / 2 * window.innerWidth + 50));
+    const sy2 = Math.min(window.innerHeight - 60, Math.max(60, (1 - v.y) / 2 * window.innerHeight));
+    promptEl.style.left = sx + 'px'; promptEl.style.top = sy2 + 'px';
+    promptEl.classList.remove('hidden');
+    promptEl.style.setProperty('--p', Math.min(1, stealing.t / need));
+    if (stealing.t >= need) { stealHeld = false; promptEl.classList.add('hidden'); pickUp(near); }
+  } else if (!player.carrying || stealing) {
+    stealing = null;
+    promptEl.classList.add('hidden');
+  }
+
+  // --- 運んでいるプレゼント ---
+  if (player.carrying) {
+    const e = player.carrying;
+    e.root.position.set(pp.x, 4.1 + e.def.size * 0.65 + player.body.position.y, pp.z);
+    e.root.rotation.y = player.g.rotation.y;
+    if (inBase(pp)) deliver();
+  }
+
+  // --- ふ化の演出 ---
+  if (hatching) {
+    hatching.t += dt;
+    const h = hatching, k = Math.min(1, h.t / 1.8);
+    const lid = h.egg.mesh.userData.lid;
+    if (h.t < 1.8) {
+      h.egg.mesh.rotation.z = Math.sin(h.t * (14 + k * 20)) * 0.3 * k;
+      h.egg.root.scale.setScalar(1 + k * 0.25);
+      h.wob -= dt;
+      if (h.wob < 0) { sfx.wobble(); h.wob = 0.35 - k * 0.22; }
+    } else {
+      if (!h.popped) { h.popped = true; sfx.steal(); h.egg.mesh.rotation.z = 0; }
+      lid.position.y += dt * 9; lid.rotation.x += dt * 7; lid.rotation.z += dt * 4;
+    }
+    camTarget.lerp(new THREE.Vector3(h.egg.root.position.x, 0, h.egg.root.position.z - 2), Math.min(1, dt * 3));
+    if (h.t > 2.4) finishHatch();
+  }
+
+  // --- 見張り ---
+  if (started) guards.forEach(g => g.update(modalOpen ? 0 : dt));
+  document.body.classList.toggle('danger', guards.some(g => g.state === 'chase' || g.state === 'waking'));
+
+  // --- 門・キラキラ ---
+  if (gateOpen) {
+    if (gateAnim < 1) gateAnim = Math.min(1, gateAnim + dt / 1.8);
+    const ease = 1 - Math.pow(1 - gateAnim, 3);
+    doorL.rotation.y = Math.PI * 0.55 * ease;
+    doorR.rotation.y = -Math.PI * 0.55 * ease;
+  }
+  updateSparkles();
+
+  // --- プレゼント・ペットのアニメ ---
+  for (const e of eggs) {
+    if (e.state === 'pedestal' && e.root.visible) {
+      e.root.position.y = e.home.y + Math.sin(clockT * 2 + e.idx) * 0.12;
+      e.mesh.rotation.y += dt * 0.8;
+    }
+    if (e.def.divine && e.root.visible) {
+      const pulse = 0.5 + 0.5 * Math.sin(clockT * 3);
+      e.mesh.userData.mat.emissiveIntensity = 0.2 + pulse * 0.35;
+      if (e.extras) {
+        e.extras.g.visible = e.state === 'pedestal';
+        e.extras.beamMat.opacity = 0.16 + pulse * 0.14;
+        e.extras.rings.forEach((r, i) => {
+          r.position.y = e.root.position.y;
+          r.rotation.x = Math.PI / 2 + Math.sin(clockT * (0.9 + i * 0.6)) * 0.6;
+          r.rotation.y = clockT * (1.2 + i * 0.7) * (i ? -1 : 1);
+        });
+        e.extras.light.intensity = 1.2 + pulse * 0.8;
+      }
+    }
+  }
+  for (const p of pets) {
+    if (p.popT < 1) { p.popT = Math.min(1, p.popT + dt * 2.5); const s = p.popT < 1 ? Math.sin(p.popT * Math.PI) * 0.4 + p.popT : 1; p.g.scale.setScalar(s); }
+    p.g.position.y = p.base + Math.abs(Math.sin(clockT * 3 + p.idx)) * 0.25;
+    p.g.rotation.y = Math.sin(clockT * 0.8 + p.idx) * 0.6;
+    if (p.g.userData.wings) { const w = Math.sin(clockT * 10) * 0.4; p.g.userData.wings[0].rotation.z = 0.5 + w; p.g.userData.wings[1].rotation.z = -0.5 - w; }
+  }
+
+  // --- 浮かぶ文字 ---
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i];
+    f.t += dt; f.s.position.y += dt * 1.5; f.s.material.opacity = Math.max(0, 1 - f.t / 1.2);
+    if (f.t > 1.2) { scene.remove(f.s); floaters.splice(i, 1); }
+  }
+
+  // --- マーカー・雪 ---
+  const sa = snowGeo.attributes.position.array;
+  for (let i = 0; i < SNOW_N; i++) {
+    sa[i * 3 + 1] -= dt * (1.2 + (i % 5) * 0.25);
+    sa[i * 3] += Math.sin(clockT + i) * dt * 0.3;
+    if (sa[i * 3 + 1] < 0) sa[i * 3 + 1] = 25;
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+  snow.position.set(camTarget.x * 0.6, 0, camTarget.z * 0.6);
+
+  // --- カメラ ---
+  if (!hatching) camTarget.lerp(new THREE.Vector3(pp.x, 0, Math.min(pp.z, 27)), Math.min(1, dt * 5));
+  const dist = camDist * (camera.aspect < 1 ? 1.35 : 1);
+  const hp = Math.cos(camPitch) * dist, vp = Math.sin(camPitch) * dist;
+  camera.position.set(camTarget.x + Math.sin(camYaw) * hp, 1.5 + vp, camTarget.z + Math.cos(camYaw) * hp);
+  camera.lookAt(camTarget.x, 1.5, camTarget.z);
+
+  if (started && Math.floor(clockT * 4) !== Math.floor((clockT - dt) * 4)) updateHUD();
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// テスト用（ブラウザのコンソールから操作できるように）
+window.__game = { save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };

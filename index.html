@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b3d2e">
+<title>プレゼントを盗め！</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b3d2e; overscroll-behavior: none; }
+  body { font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Arial Rounded MT Bold", sans-serif; color: #fff; }
+  #app, #app canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .outline { text-shadow: 0 2px 0 #000, 2px 0 0 #000, -2px 0 0 #000, 0 -2px 0 #000, 0 3px 6px rgba(0,0,0,.5); }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; top: calc(env(safe-area-inset-top) + 12px); left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 5; }
+  .pill { background: rgba(0,0,0,.45); border: 3px solid rgba(255,255,255,.85); border-radius: 16px; padding: 8px 14px; font-weight: 900; font-size: 22px; margin-bottom: 8px; display: inline-block; }
+  #speed .num { color: #7dffb0; }
+  #speed .slow { color: #ffb36b; font-size: 16px; margin-left: 6px; }
+  #bookBtn { pointer-events: auto; }
+  .btn { font-family: inherit; font-weight: 900; font-size: 22px; color: #fff; border: 3px solid #fff; border-radius: 16px; padding: 10px 18px;
+         background: linear-gradient(#36c46b, #1e8f47); box-shadow: 0 5px 0 #11592b; touch-action: manipulation; cursor: pointer; }
+  .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #11592b; }
+  .btn.blue { background: linear-gradient(#4aa8ff, #1f6fd1); box-shadow: 0 5px 0 #154c8f; }
+  .btn.gray { background: linear-gradient(#9e9e9e, #6d6d6d); box-shadow: 0 5px 0 #444; }
+  .btn.red  { background: linear-gradient(#ff5a5a, #c62828); box-shadow: 0 5px 0 #7f1717; }
+
+  #toast { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 900; text-align: center; width: 92%;
+           pointer-events: none; z-index: 6; opacity: 0; transition: opacity .3s; }
+  #toast.show { opacity: 1; }
+
+  #steal { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 90px); left: 50%; transform: translateX(-50%); width: 280px; z-index: 6; text-align: center; font-weight: 900; font-size: 22px; display: none; }
+  #steal .bar { height: 22px; border: 3px solid #fff; border-radius: 12px; background: rgba(0,0,0,.5); overflow: hidden; margin-top: 6px; }
+  #steal .fill { height: 100%; width: 0; background: linear-gradient(90deg, #ffe066, #ff9f1c); }
+
+  #rankBtn { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 24px); left: 50%; transform: translateX(-50%); z-index: 7; font-size: 28px; padding: 14px 30px; animation: bob 0.8s infinite alternate; }
+  #rankBtn:active { transform: translateX(-50%) translateY(4px); }
+  @keyframes bob { from { margin-bottom: 0; } to { margin-bottom: 10px; } }
+  #joy { position: fixed; left: calc(env(safe-area-inset-left) + 110px); top: calc(100% - 130px); width: 140px; height: 140px; margin: -70px 0 0 -70px;
+         border-radius: 50%; background: rgba(255,255,255,.15); border: 3px solid rgba(255,255,255,.5); z-index: 6; pointer-events: none; opacity: .55; }
+  #joy.on { opacity: 1; }
+  #joyKnob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,.8); transform: translate(-50%, -50%); }
+  #jumpBtn { position: fixed; right: calc(env(safe-area-inset-right) + 40px); bottom: calc(env(safe-area-inset-bottom) + 40px); width: 100px; height: 100px; border-radius: 50%;
+             background: rgba(0,0,0,.35); border: 4px solid rgba(255,255,255,.85); color: #fff; font-size: 44px; font-weight: 900; z-index: 6; touch-action: none; }
+  #jumpBtn:active { background: rgba(255,255,255,.35); }
+  #prompt { position: fixed; z-index: 8; transform: translateY(-50%); display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,.6);
+            border: 3px solid #fff; border-radius: 16px; padding: 8px 18px 8px 8px; font-weight: 900; font-size: 26px; touch-action: none; cursor: pointer; }
+  #prompt .ring { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+                  background: conic-gradient(#ffe066 calc(var(--p, 0) * 360deg), rgba(255,255,255,.25) 0); }
+  #prompt .ring span { width: 48px; height: 48px; border-radius: 50%; background: #222; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  #prompt small { display: block; font-size: 14px; opacity: .8; }
+  #danger { position: fixed; inset: 0; pointer-events: none; z-index: 4; box-shadow: inset 0 0 120px 30px rgba(255,0,0,.55); opacity: 0; transition: opacity .25s; }
+  body.danger #danger { opacity: 1; animation: pulse .6s infinite alternate; }
+  @keyframes pulse { from { opacity: .55; } to { opacity: 1; } }
+
+  /* ---------- 画面（スタート・モーダル） ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(5,20,40,.55); padding: 20px; }
+  .hidden { display: none !important; }
+  .card { background: linear-gradient(#fffdf6, #ffeccc); color: #3a2a12; border: 6px solid #fff; border-radius: 28px; padding: 28px 26px; max-width: 560px; width: 100%;
+          text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.45); animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .card h1 { margin: 6px 0 10px; font-size: 40px; color: #c62828; }
+  .card h2 { margin: 6px 0 8px; font-size: 30px; }
+  .card p { font-size: 21px; line-height: 1.6; margin: 10px 0; }
+  .card .big { font-size: 72px; line-height: 1.1; }
+  .rar { display: inline-block; padding: 4px 16px; border-radius: 999px; font-weight: 900; font-size: 20px; color: #fff; border: 3px solid rgba(0,0,0,.25); }
+  .hintbox { background: #fff; border: 4px dashed #e0a800; border-radius: 18px; padding: 16px; margin: 16px 0 18px; font-size: 25px; font-weight: 900; line-height: 1.6; color: #2b1d00; }
+  .hintbox .lbl { display: block; font-size: 17px; color: #b07a00; margin-bottom: 4px; }
+  .card.divine { background: linear-gradient(135deg, #fff0f6, #fffbe0, #e6fff2, #e6f3ff, #f6e6ff); }
+  .rainbow { background: linear-gradient(90deg, #ff4d4d, #ffb84d, #e6d200, #2ecc71, #3aa8ff, #a65cff); }
+  .rainbow-text { background: linear-gradient(90deg, #ff4d4d, #ff9f1c, #d4b800, #2ecc71, #3aa8ff, #a65cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .book-row { display: flex; align-items: center; gap: 10px; text-align: left; background: #fff; border-radius: 14px; padding: 10px 12px; margin: 8px 0; font-size: 18px; font-weight: 700; }
+  .book-row .rar { font-size: 14px; padding: 2px 10px; flex-shrink: 0; }
+  .book-row.locked { color: #aaa; }
+  #bookList { max-height: 55vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  .confetti { position: fixed; top: -20px; width: 12px; height: 18px; z-index: 30; pointer-events: none; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="danger"></div>
+
+<div id="hud">
+  <div>
+    <div class="pill outline" id="eggs">🎁 0 / 5</div><br>
+    <div class="pill outline" id="speed">⚡ Speed <span class="num">16</span></div>
+  </div>
+  <button class="btn blue outline" id="bookBtn">📖 ヒント帳</button>
+</div>
+<div id="toast" class="outline"></div>
+<button class="btn outline hidden" id="rankBtn">⬆️ ランクアップ！</button>
+<div id="joy"><div id="joyKnob"></div></div>
+<button id="jumpBtn" aria-label="ジャンプ">⬆</button>
+<div id="prompt" class="hidden outline"><div class="ring"><span>✋</span></div><div>盗む<small>長おし（E）</small></div></div>
+<div id="steal" class="outline">ぬすみ中…<div class="bar"><div class="fill"></div></div></div>
+
+<!-- スタート画面 -->
+<div class="overlay" id="startScreen">
+  <div class="card">
+    <div class="big">🦌🛷🎁</div>
+    <h1>プレゼントを盗め！</h1>
+    <p><b>Merry Christmas、慧！</b><br>ソリのトナカイがプレゼントを守っているよ。<br>プレゼントを盗んで <b>けいの陣地</b> まで運ぶと、<br><b>本物のプレゼントのありか</b> がわかるぞ！</p>
+    <p style="font-size:18px">🕹️ 左がわで移動・右がわをドラッグでカメラ・2本指でズーム<br>⬆ ボタンでジャンプ、プレゼントの近くで「盗む」を長おし<br>🦌 盗むとトナカイが目をさまして、陣地に入るまで追いかけてくる！<br>つかまるとプレゼントを取りかえされるぞ！<br>🏃 陣地の右上のランニングマシーンで足をきたえよう！<br>🔓 5こ全部盗むと、奥のエリアが開く…！？</p>
+    <button class="btn red outline" id="startBtn" style="font-size:30px;padding:14px 40px">スタート！</button>
+    <div><button class="btn gray outline hidden resetBtn" id="resetBtn1" style="margin-top:16px;font-size:18px;padding:8px 18px">🔄 最初から遊ぶ</button></div>
+  </div>
+</div>
+
+<!-- プレゼントを開けた・ヒント -->
+<div class="overlay hidden" id="hintModal">
+  <div class="card" id="hintCard">
+    <span class="rar" id="hmRar"></span>
+    <div class="big" id="hmPet"></div>
+    <h2 id="hmTitle"></h2>
+    <div class="hintbox"><span class="lbl" id="hmLbl">🗺️ 本物のプレゼントのありか</span><span id="hmText"></span></div>
+    <button class="btn outline" id="hmClose">OK！</button>
+  </div>
+</div>
+
+<!-- 最初から遊ぶ：確認 -->
+<div class="overlay hidden" id="resetModal" style="z-index:40">
+  <div class="card">
+    <div class="big">🔄</div>
+    <h2>本当に最初から遊ぶ？</h2>
+    <p>集めたプレゼント、ヒント、スピード、<br>ランニングマシーンのランクが<br><b>ぜんぶ消える</b>よ。もとにはもどせないよ。</p>
+    <div style="display:flex;gap:14px;justify-content:center;margin-top:16px">
+      <button class="btn blue outline" id="resetNo">やめる</button>
+      <button class="btn red outline" id="resetYes">最初から遊ぶ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ヒント帳 -->
+<div class="overlay hidden" id="bookModal">
+  <div class="card">
+    <h2>📖 ヒント帳</h2>
+    <div id="bookList"></div>
+    <button class="btn outline" id="bookClose" style="margin-top:10px">とじる</button>
+    <div><button class="btn gray outline resetBtn" id="resetBtn2" style="margin-top:14px;font-size:16px;padding:6px 14px">🔄 最初から遊ぶ</button></div>
+  </div>
+</div>
+
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
