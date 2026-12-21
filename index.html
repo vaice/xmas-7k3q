@@ -34,9 +34,6 @@
   #steal .bar { height: 22px; border: 3px solid #fff; border-radius: 12px; background: rgba(0,0,0,.5); overflow: hidden; margin-top: 6px; }
   #steal .fill { height: 100%; width: 0; background: linear-gradient(90deg, #ffe066, #ff9f1c); }
 
-  #rankBtn { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 24px); left: 50%; transform: translateX(-50%); z-index: 7; font-size: 28px; padding: 14px 30px; animation: bob 0.8s infinite alternate; }
-  #rankBtn:active { transform: translateX(-50%) translateY(4px); }
-  @keyframes bob { from { margin-bottom: 0; } to { margin-bottom: 10px; } }
   #joy { position: fixed; left: calc(env(safe-area-inset-left) + 110px); top: calc(100% - 130px); width: 140px; height: 140px; margin: -70px 0 0 -70px;
          border-radius: 50%; background: rgba(255,255,255,.15); border: 3px solid rgba(255,255,255,.5); z-index: 6; pointer-events: none; opacity: .55; }
   #joy.on { opacity: 1; }
@@ -91,19 +88,18 @@
   <button class="btn blue outline" id="bookBtn">📖 ヒント帳</button>
 </div>
 <div id="toast" class="outline"></div>
-<button class="btn outline hidden" id="rankBtn">⬆️ ランクアップ！</button>
 <div id="joy"><div id="joyKnob"></div></div>
 <button id="jumpBtn" aria-label="ジャンプ">⬆</button>
-<div id="prompt" class="hidden outline"><div class="ring"><span>✋</span></div><div>盗む<small>長おし（E）</small></div></div>
+<div id="prompt" class="hidden outline"><div class="ring"><span id="promptIcon">✋</span></div><div id="promptLabel">盗む<small>長おし（E）</small></div></div>
 <div id="steal" class="outline">ぬすみ中…<div class="bar"><div class="fill"></div></div></div>
 
 <!-- スタート画面 -->
 <div class="overlay" id="startScreen">
   <div class="card">
-    <div class="big">🦌🛷🎁</div>
+    <div class="big">😈🛷🎁</div>
     <h1>プレゼントを盗め！</h1>
-    <p><b>Merry Christmas、慧！</b><br>ソリのトナカイがプレゼントを守っているよ。<br>プレゼントを盗んで <b>けいの陣地</b> まで運ぶと、<br><b>本物のプレゼントのありか</b> がわかるぞ！</p>
-    <p style="font-size:18px">🕹️ 左がわで移動・右がわをドラッグでカメラ・2本指でズーム<br>⬆ ボタンでジャンプ、プレゼントの近くで「盗む」を長おし<br>🦌 盗むとトナカイが目をさまして、陣地に入るまで追いかけてくる！<br>つかまるとプレゼントを取りかえされるぞ！<br>🏃 陣地の右上のランニングマシーンで足をきたえよう！<br>🔓 5こ全部盗むと、奥のエリアが開く…！？</p>
+    <p><b>Merry Christmas、慧！</b><br>悪い<b>ブラック・トナカイ</b>がプレゼントを守っているよ。<br>プレゼントを盗んで <b>けいの陣地</b> まで運ぶと、<br><b>本物のプレゼントのありか</b> がわかるぞ！</p>
+    <p style="font-size:18px">🕹️ 左がわで移動・右がわをドラッグでカメラ・2本指でズーム<br>⬆ ボタンでジャンプ、プレゼントの近くで「盗む」を長おし<br>😈 盗むとブラック・トナカイが目をさまして、陣地に入るまで追いかけてくる！<br>つかまるとプレゼントを取りかえされるぞ！<br>🏃 陣地の右上のランニングマシーンで足をきたえよう！<br>🔓 5こ全部盗むと、奥のエリアが開く…！？</p>
     <button class="btn red outline" id="startBtn" style="font-size:30px;padding:14px 40px">スタート！</button>
     <div><button class="btn gray outline hidden resetBtn" id="resetBtn1" style="margin-top:16px;font-size:18px;padding:8px 18px">🔄 最初から遊ぶ</button></div>
   </div>

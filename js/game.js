@@ -142,6 +142,7 @@ function textSprite(text, { color = '#fff', bg = 'rgba(0,0,0,0.45)', px = 56, he
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
   s.scale.set(height * w / h, height, 1);
+  s.userData.w = height * w / h; s.userData.h = height;
   s.renderOrder = 999;
   return s;
 }
@@ -191,15 +192,16 @@ for (let i = 0; i < 20; i++) {
   const top = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mat(i % 2 ? 0xe53935 : 0xffffff));
   top.position.set(x, 2.3, z); scene.add(top);
 }
-const nestSign = textSprite('🦌 トナカイのソリ置き場', { px: 72, height: 1.8, bg: 'rgba(121,85,72,0.9)' });
+const nestSign = textSprite('😈 ブラック・トナカイのソリ置き場', { px: 72, height: 1.8, bg: 'rgba(20,20,26,0.9)' });
 nestSign.position.set(NEST.x - NEST_R - 4.5, 3.2, NEST.z + 4);
 nestSign.material.depthTest = true;
 scene.add(nestSign);
 
 function pedestalPos(i) {
   if (i === 5) return new THREE.Vector3(0, 0, -64);
-  const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
-  return new THREE.Vector3(NEST.x + Math.cos(a) * 6, 0, NEST.z + Math.sin(a) * 6);
+  // 手前（陣地側）ほどレアリティが低い
+  const P = [[0, 6.5], [-5, 3.5], [5, 1], [-4, -4], [4, -6.5]];
+  return new THREE.Vector3(NEST.x + P[i][0], 0, NEST.z + P[i][1]);
 }
 const PED_H = [1, 1, 1, 1, 1, 2.4];
 for (let i = 0; i < 6; i++) {
@@ -229,8 +231,8 @@ for (const z of [-44, -52, -60, -68]) for (const x of [-10, 10]) {
 }
 // サンタのベッド
 const SANTA_BED = new THREE.Vector3(0, 0, -49.9); // 足の位置（頭は奥側）
-box(2.6, 0.5, 5.2, 0x8e1b1b, 0, 0.25, -52.1);
-box(2.4, 0.12, 5.0, 0xfff3e0, 0, 0.52, -52.1);
+box(2.6, 0.5, 5.2, 0x111116, 0, 0.25, -52.1);
+box(2.4, 0.12, 5.0, 0x5a0d0d, 0, 0.52, -52.1);
 box(1.9, 0.4, 1.0, 0xffffff, 0, 0.7, -54.1);
 // ディバインの祭壇
 cyl(6.4, 6.4, 0.16, 0xffd54a, 0, 0.08, -64, scene, 48).castShadow = false;
@@ -370,10 +372,11 @@ function refreshTreadmill() {
   tmFrameMat.emissive.setHex(save.tmRank >= 4 ? 0x223344 : 0x000000);
   if (treadmill.label) treadmill.g.remove(treadmill.label);
   treadmill.label = textSprite(`${lv.name}  +${lv.gain}/秒`, lv.rainbow ? { px: 52, height: 0.75, rainbow: true } : { px: 52, height: 0.75, color: lv.css });
-  treadmill.label.position.set(0, 3.4, -2.1);
+  treadmill.label.position.set(0, 4.7, -2.1);
   treadmill.g.add(treadmill.label);
   if (!treadmill.upSign) {
-    treadmill.upSign = textSprite('⬆️ ランクアップできる！', { px: 56, height: 0.85, color: '#7dffb0', bg: 'rgba(0,120,60,0.75)' });
+    treadmill.upSign = textSprite('⬆️ ランクアップ！', { px: 60, height: 1.0, color: '#ffffff', bg: 'rgba(30,160,70,0.95)' });
+    treadmill.upSign.position.set(0, 2.3, 3.4); // マシーンの手前
     treadmill.g.add(treadmill.upSign);
   }
   treadmill.upSign.visible = canRankUp();
@@ -381,7 +384,7 @@ function refreshTreadmill() {
 const canRankUp = () => save.tmRank < Math.min(TM_LEVELS.length - 1, countAll());
 const trainCap = () => TM_LEVELS[save.tmRank].cap;
 const tmSign = textSprite('🏃 トレーニング', { px: 64, height: 1.2, bg: 'rgba(255,111,0,0.85)' });
-tmSign.position.set(TM.x, 5.4, TM.z - 2.1);
+tmSign.position.set(TM.x, 6.0, TM.z - 2.1);
 scene.add(tmSign);
 
 // 頭の上に浮かぶ「+1」などの文字
@@ -398,13 +401,7 @@ function rankUp() {
   const ft = textSprite('RANK UP!', { px: 72, height: 1.2, rainbow: true, bg: null });
   ft.position.set(TM.x, 4.5, TM.z - 1); scene.add(ft); floaters.push({ s: ft, t: 0 });
   toast(`🏃 ランニングマシーンが<br><b>${lv.name}</b> になった！<br><span style="font-size:22px">1秒で +${lv.gain}、上限は +${lv.cap} まで</span>`, 3200);
-  updateRankBtn();
 }
-function updateRankBtn() {
-  const near = distXZ(player.g.position, TM) < 6 && started && !modalOpen && !hatching && !player.carrying;
-  document.getElementById('rankBtn').classList.toggle('hidden', !(near && canRankUp()));
-}
-document.getElementById('rankBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); rankUp(); });
 function floatText(text, color) {
   const s = textSprite(text, { px: 64, height: 0.9, color, bg: null });
   s.position.set(player.g.position.x, 4.6, player.g.position.z);
@@ -536,32 +533,42 @@ player.g.position.copy(SPAWN);
 player.g.rotation.y = Math.PI;
 
 // --- サンタ ---
+const evilEyeMat = new THREE.MeshStandardMaterial({ color: 0xff1a1a, emissive: 0xff0000, emissiveIntensity: 1.2 });
+function evilEyes(parent, x, y, z, w = 0.16, h = 0.1) {
+  for (const sd of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), evilEyeMat);
+    e.position.set(sd * x, y, z); e.rotation.z = sd * -0.25; parent.add(e); // つり目
+  }
+}
 function makeSanta() {
-  const s = makeBlocky({ skin: 0xffd2a6, shirt: 0xd62828, pants: 0xb71c1c });
-  box(1.16, 0.2, 0.64, 0x1b1b1b, 0, 1.2, 0, s.body);
-  box(0.3, 0.24, 0.05, 0xffd54a, 0, 1.2, 0.33, s.body);
-  box(1.16, 0.15, 0.64, 0xffffff, 0, 1.03, 0, s.body);
-  box(0.12, 0.7, 0.05, 0xffffff, 0, 1.6, 0.31, s.body);
-  box(0.86, 0.5, 0.25, 0xffffff, 0, -0.3, 0.36, s.head);
-  box(0.6, 0.12, 0.08, 0xf0f0f0, 0, -0.08, 0.47, s.head);
-  box(0.92, 0.2, 0.92, 0xffffff, 0, 0.47, 0, s.head);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.0, 12), mat(0xd62828));
+  const s = makeBlocky({ skin: 0xb9aea6, shirt: 0x17171c, pants: 0x101014 });
+  box(1.16, 0.2, 0.64, 0x050505, 0, 1.2, 0, s.body);
+  box(0.3, 0.24, 0.05, 0xb71c1c, 0, 1.2, 0.33, s.body);
+  box(1.16, 0.15, 0.64, 0x7a0f0f, 0, 1.03, 0, s.body);
+  box(0.12, 0.7, 0.05, 0x7a0f0f, 0, 1.6, 0.31, s.body);
+  box(0.86, 0.5, 0.25, 0x3a3a42, 0, -0.3, 0.36, s.head);
+  box(0.6, 0.12, 0.08, 0x2a2a30, 0, -0.08, 0.47, s.head);
+  box(0.92, 0.2, 0.92, 0x7a0f0f, 0, 0.47, 0, s.head);
+  box(0.62, 0.08, 0.04, 0x111111, 0, 0.27, 0.43, s.head); // しかめたまゆ
+  evilEyes(s.head, 0.18, 0.1, 0.44);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.0, 12), mat(0x111116));
   hat.position.set(0, 1.0, -0.05); hat.rotation.x = -0.25; hat.castShadow = true; s.head.add(hat);
-  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(0xffffff));
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshStandardMaterial({ color: 0xb71c1c, emissive: 0x550000 }));
   pom.position.set(0, 1.45, -0.2); s.head.add(pom);
   s.g.scale.setScalar(1.3);
-  const tag = textSprite('サンタ', { px: 60, height: 0.75, color: '#ff5252' });
+  const tag = textSprite('ブラック・サンタ', { px: 60, height: 0.75, color: '#ff3b3b', bg: 'rgba(0,0,0,0.75)' });
   tag.position.y = 3.95; s.g.add(tag);
   return s;
 }
 
 // --- トナカイ（見張り役） ---
-function makeReindeer(scale = 1, withTag = true, sleigh = false) {
+function makeReindeer(scale = 1, withTag = true, sleigh = false, evil = false) {
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
-  const brown = 0x8d5a34, dark = 0x5d3a1e;
+  const brown = evil ? 0x1b1b21 : 0x8d5a34, dark = evil ? 0x0c0c0f : 0x5d3a1e;
+  const antler = evil ? 0x4a4a55 : 0xd7b98a;
   box(1.0, 0.9, 1.9, brown, 0, 1.35, 0, body);
-  box(0.9, 0.3, 1.0, 0xe8d2b0, 0, 1.0, 0.2, body);
+  box(0.9, 0.3, 1.0, evil ? 0x2c2c34 : 0xe8d2b0, 0, 1.0, 0.2, body);
   const legs = [];
   [[-0.32, 0.7], [0.32, 0.7], [-0.32, -0.7], [0.32, -0.7]].forEach(([x, z]) => {
     const l = new THREE.Group(); l.position.set(x, 0.95, z);
@@ -570,27 +577,29 @@ function makeReindeer(scale = 1, withTag = true, sleigh = false) {
   box(0.45, 0.7, 0.45, brown, 0, 2.0, 0.85, body);
   const head = new THREE.Group(); head.position.set(0, 2.4, 1.1); body.add(head);
   box(0.6, 0.55, 0.85, brown, 0, 0, 0.1, head);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshLambertMaterial({ color: 0xff1744, emissive: 0x880000 }));
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshLambertMaterial({ color: evil ? 0xb000ff : 0xff1744, emissive: evil ? 0x7000aa : 0x880000 }));
   nose.position.set(0, -0.02, 0.58); head.add(nose);
+  if (evil) evilEyes(head, 0.2, 0.14, 0.45, 0.14, 0.09);
   box(0.1, 0.12, 0.03, 0x111111, -0.2, 0.12, 0.42, head); box(0.1, 0.12, 0.03, 0x111111, 0.2, 0.12, 0.42, head);
   [-1, 1].forEach(sd => {
-    box(0.1, 0.6, 0.1, 0xd7b98a, sd * 0.25, 0.5, -0.1, head);
-    box(0.45, 0.1, 0.1, 0xd7b98a, sd * 0.4, 0.75, -0.1, head);
-    box(0.1, 0.35, 0.1, 0xd7b98a, sd * 0.55, 0.95, -0.1, head);
+    box(0.1, 0.6, 0.1, antler, sd * 0.25, 0.5, -0.1, head);
+    box(0.45, 0.1, 0.1, antler, sd * 0.4, 0.75, -0.1, head);
+    box(0.1, 0.35, 0.1, antler, sd * 0.55, 0.95, -0.1, head);
   });
   box(0.25, 0.25, 0.3, 0xffffff, 0, 1.6, -1.0, body);
   g.scale.setScalar(scale);
   if (sleigh) {
     const sl = new THREE.Group(); sl.position.set(0, 0, -3.4); g.add(sl);
-    box(1.9, 0.9, 2.4, 0xc62828, 0, 0.95, 0, sl);
-    box(1.9, 1.3, 0.3, 0xc62828, 0, 1.6, -1.1, sl);
-    box(2.0, 0.15, 2.5, 0xffd54a, 0, 1.45, 0, sl);
-    box(0.15, 0.15, 3.0, 0xffd54a, -0.8, 0.12, 0.1, sl); box(0.15, 0.15, 3.0, 0xffd54a, 0.8, 0.12, 0.1, sl);
-    box(0.15, 0.7, 0.15, 0xffd54a, -0.8, 0.45, 1.55, sl); box(0.15, 0.7, 0.15, 0xffd54a, 0.8, 0.45, 1.55, sl);
+    const slc = evil ? 0x141418 : 0xc62828, trim = evil ? 0x7a0f0f : 0xffd54a;
+    box(1.9, 0.9, 2.4, slc, 0, 0.95, 0, sl);
+    box(1.9, 1.3, 0.3, slc, 0, 1.6, -1.1, sl);
+    box(2.0, 0.15, 2.5, trim, 0, 1.45, 0, sl);
+    box(0.15, 0.15, 3.0, trim, -0.8, 0.12, 0.1, sl); box(0.15, 0.15, 3.0, trim, 0.8, 0.12, 0.1, sl);
+    box(0.15, 0.7, 0.15, trim, -0.8, 0.45, 1.55, sl); box(0.15, 0.7, 0.15, trim, 0.8, 0.45, 1.55, sl);
     box(0.7, 0.6, 0.7, 0x2e7d32, -0.4, 1.75, 0.2, sl); box(0.6, 0.8, 0.6, 0x1565c0, 0.4, 1.85, -0.2, sl); box(0.5, 0.5, 0.5, 0xffd54a, 0, 2.3, 0.1, sl);
     box(0.06, 0.06, 1.4, 0x5d3a1e, -0.4, 1.3, -1.6, g); box(0.06, 0.06, 1.4, 0x5d3a1e, 0.4, 1.3, -1.6, g);
   }
-  if (withTag) { const tag = textSprite('トナカイ', { px: 60, height: 0.7, color: '#ffb36b' }); tag.position.y = 3.8; g.add(tag); }
+  if (withTag) { const tag = textSprite(evil ? 'ブラック・トナカイ' : 'トナカイ', evil ? { px: 60, height: 0.7, color: '#c77dff', bg: 'rgba(0,0,0,0.75)' } : { px: 60, height: 0.7, color: '#ffb36b' }); tag.position.y = 3.8; g.add(tag); }
   scene.add(g);
   return { g, body, legs, head, phase: 0 };
 }
@@ -790,7 +799,18 @@ function updateSparkles() {
 // 見張り（サンタ・トナカイ）
 // =====================================================================
 const guards = [];
-const fatigue = () => Math.min(catchStreak, 4) * 1.2;
+// 敵の速さ：盗んだプレゼントのレアリティで決まる。
+// 「その時点で最大まできたえたときの運ぶスピード」× 倍率。
+// 倍率は、最大まできたえていれば寝起きのすきに約4マスの余裕で逃げきれ、
+// 2つ足りないとほぼ追いつかれるように計算した値（レアリティごとに台座と寝床の距離がちがうため）。
+const CHASE_RATIO = [1.063, 1.066, 1.055, 1.076, 1.117, 1.126];
+function maxCarrySpeed(k) {
+  const cap = TM_LEVELS[Math.min(k, TM_LEVELS.length - 1)].cap;
+  return (16 + 2 * k + cap) * EGG_DEFS[k].carry;
+}
+const chaseSpeedFor = def => { const k = EGG_DEFS.indexOf(def); return maxCarrySpeed(k) * CHASE_RATIO[k]; };
+let lastStolen = EGG_DEFS[0];
+const RETURN_SPEED = 45; // 帰るときは高速
 // 寝ている見張り：プレゼントを盗むと起きて追いかけ、見失うと寝床にもどって寝る
 class Guard {
   constructor(o) {
@@ -810,17 +830,27 @@ class Guard {
     guards.push(this);
   }
   clampZone(p) { p.z = Math.min(p.z, this.leashZ(), 23.5); }
-  moveTo(t, speed, dt) {
+  moveTo(t, speed, dt, ghost = false) {
     const dx = t.x - this.pos.x, dz = t.z - this.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.05) return 0;
     const step = Math.min(d, speed * SPEED_SCALE * dt);
-    this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step;
-    let diff = Math.atan2(dx, dz) - this.model.g.rotation.y;
+    const ox = this.pos.x, oz = this.pos.z;
+    let ux = dx / d, uz = dz / d;
+    // まっすぐ進めない（木や台座に引っかかる）ときは、横に回りこむ
+    if (ghost) { // 寝床に帰るときは当たり判定なし
+      this.pos.x = ox + ux * step; this.pos.z = oz + uz * step;
+    } else for (const turn of [0, 1.1, -1.1, 1.8, -1.8]) {
+      const c = Math.cos(turn), sn = Math.sin(turn);
+      const tx = ux * c - uz * sn, tz = ux * sn + uz * c;
+      this.pos.x = ox + tx * step; this.pos.z = oz + tz * step;
+      collide(this.pos, 0.9);
+      this.clampZone(this.pos);
+      if (Math.hypot(this.pos.x - ox, this.pos.z - oz) > step * 0.5 || step < 0.01) { ux = tx; uz = tz; break; }
+    }
+    let diff = Math.atan2(ux, uz) - this.model.g.rotation.y;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     this.model.g.rotation.y += diff * Math.min(1, dt * 12);
-    collide(this.pos, 0.9);
-    this.clampZone(this.pos);
     return d;
   }
   wake() { this.state = 'waking'; this.t = 0; sfx.alert(); toast(this.wakeMsg, 1800); }
@@ -842,7 +872,7 @@ class Guard {
         break;
       }
       case 'chase':
-        if (!want) { this.state = 'search'; this.t = 1.3; }
+        if (!want) { this.state = 'search'; this.t = 0.6; }
         else { this.moveTo(pp, this.chaseSpeed(), dt); moving = true; }
         break;
       case 'search':
@@ -853,7 +883,7 @@ class Guard {
       case 'return':
         if (want) { this.state = 'chase'; break; }
         moving = true;
-        if (this.moveTo(this.bed, 10, dt) < 0.3) { this.state = 'lying'; this.t = 0; }
+        if (this.moveTo(this.bed, RETURN_SPEED, dt, true) < 0.3) { this.state = 'lying'; this.t = 0; }
         break;
       case 'lying': {
         this.t += dt;
@@ -882,11 +912,11 @@ function chaseOK(pp, maxZ) { return !hatching && player.invuln <= 0 && !inBase(p
 
 // エリア1：ソリのついたトナカイ
 const reindeer = new Guard({
-  model: makeReindeer(1.05, true, true), tagY: 2.9, catchR: 1.7, name: 'トナカイ',
+  model: makeReindeer(1.05, true, true, true), tagY: 2.9, catchR: 1.7, name: 'ブラック・トナカイ',
   bed: new THREE.Vector3(NEST.x, 0, NEST.z + 2), bedRotY: 0, zzzPos: new THREE.Vector3(NEST.x + 1.4, 3.0, NEST.z + 2.6),
-  wakeMsg: '🦌 トナカイが目をさました！ にげろ〜！',
-  wakeTime: () => (divineMode() ? 0.5 : 0.75),
-  chaseSpeed: () => (divineMode() ? 16 : 13 + 2 * countFive()) - fatigue(),
+  wakeMsg: '😈 ブラック・トナカイが目をさました！ にげろ〜！',
+  wakeTime: () => 0.3,
+  chaseSpeed: () => chaseSpeedFor(player.carrying ? player.carrying.def : lastStolen),
   leashZ: () => 23.5, // 陣地の手前まで
   wantsChase() {
     const c = player.carrying, pp = player.g.position;
@@ -907,11 +937,11 @@ const reindeer = new Guard({
 
 // 奥のエリア：サンタ
 const santa = new Guard({
-  model: makeSanta(), tagY: 3.0, catchR: 1.55, name: 'サンタ',
+  model: makeSanta(), tagY: 3.0, catchR: 1.55, name: 'ブラック・サンタ',
   bed: SANTA_BED, bedRotY: 0, zzzPos: new THREE.Vector3(SANTA_BED.x + 1.3, 2.6, SANTA_BED.z - 4.5),
-  wakeMsg: '🎅 サンタが目をさました！ にげろ〜！',
-  wakeTime: () => 0.45,
-  chaseSpeed: () => 21 - fatigue(),
+  wakeMsg: '😈 ブラック・サンタが目をさました！ にげろ〜！',
+  wakeTime: () => 0.3,
+  chaseSpeed: () => chaseSpeedFor(EGG_DEFS[5]),
   leashZ: () => 23.5, // 陣地の手前まで
   wantsChase() { const c = player.carrying; return !!c && c.def.divine && chaseOK(player.g.position, 99); },
   setPose(k) { this.model.g.rotation.x = -Math.PI / 2 * k; this.pos.y = 0.95 * k; },
@@ -1053,8 +1083,14 @@ let pinchPrev = 0;
 const span = () => { const [a, b] = [...camPtrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 const clampDist = d => Math.max(10, Math.min(45, d));
 
+const tapRay = new THREE.Raycaster();
 canvas.addEventListener('pointerdown', e => {
   initAudio();
+  if (started && !modalOpen && treadmill.upSign.visible) {
+    const r = canvas.getBoundingClientRect();
+    tapRay.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    if (tapRay.intersectObject(treadmill.upSign).length) { rankUp(); return; }
+  }
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
   // 画面の左下側をさわる → スティック
   if (e.pointerType !== 'mouse' && !joy && e.clientX < window.innerWidth * 0.45 && e.clientY > window.innerHeight * 0.25) {
@@ -1150,10 +1186,9 @@ function caught(by) {
   player.target = null; marker.visible = false;
   player.invuln = 2.0;
   guards.forEach(g => g.goHome());
-  const who = by === santa ? '🎅 ホッホッホー！つかまえたぞ〜！' : '🦌 トナカイにつかまった！';
-  const train = save.train < trainCap() || canRankUp() ? '<br><span style="font-size:22px">🏃 ランニングマシーンで足をきたえよう！</span>' : '';
-  const tired = catchStreak >= 2 ? `<br><span style="font-size:22px">${by === santa ? 'サンタ' : 'トナカイ'}が少しつかれてきたみたい…（おそくなった）</span>` : '';
-  toast(who + (tired || train), 3200);
+  const who = by === santa ? '😈 ブラック・サンタ「ホッホッホー！つかまえたぞ〜！」' : '😈 ブラック・トナカイにつかまった！';
+  const train = save.train < trainCap() || canRankUp() ? '<br><span style="font-size:22px">🏃 ランニングマシーンで最大まできたえよう！</span>' : '';
+  toast(who + train, 3200);
   updateHUD();
 }
 
@@ -1163,7 +1198,11 @@ function pickUp(egg) {
   egg.state = 'carried';
   player.carrying = egg;
   sfx.steal();
-  toast(`${egg.def.name}のプレゼントを盗んだ！<br><span style="font-size:22px">${PLAYER_NAME}の陣地まで運ぼう！</span>`, 2200);
+  lastStolen = egg.def;
+  const enemy = egg.def.divine ? '😈 ブラック・サンタ' : '😈 ブラック・トナカイ';
+  const need = Math.ceil((maxCarrySpeed(egg.idx) - playerSpeed() * egg.def.carry) / egg.def.carry - 0.01);
+  const judge = need <= 0 ? '✅ きたえ方はバッチリ！ 全力でにげろ！' : `⚠️ きたえ方が足りないかも…（あと Speed +${need}）`;
+  toast(`${egg.def.name}のプレゼントを盗んだ！ ${enemy}が来るぞ！<br><span style="font-size:22px">${judge}</span>`, 2600);
   updateHUD();
 }
 
@@ -1217,7 +1256,7 @@ function finishHatch() {
         spawnDivine();
       } else {
         const extra = canRankUp() ? '<br><span style="font-size:22px">🏃 ランニングマシーンがランクアップできるよ！</span>' : '';
-        toast(`⚡ Speed UP！ ${before} → ${playerSpeed()}<br><span style="font-size:22px">トナカイの足も速くなった…！ のこり ${5 - countFive()} こ</span>${extra}`, 3800);
+        toast(`⚡ Speed UP！ ${before} → ${playerSpeed()}<br><span style="font-size:22px">次はもっとレア！ ブラック・トナカイも速くなるぞ…！ のこり ${5 - countFive()} こ</span>${extra}`, 3800);
       }
     });
   }, 900);
@@ -1232,7 +1271,7 @@ function spawnDivine() {
   sfx.divine();
   confetti(80);
   updateHUD();
-  toast('🔓 <b>奥のエリア</b>が開いた！<br><span style="font-size:22px">✨ ディバイン・プレゼントと 🎅 サンタがいるぞ！<br>サンタは寝ているけど、盗むと本気で追いかけてくる！</span>', 5500);
+  toast('🔓 <b>奥のエリア</b>が開いた！<br><span style="font-size:22px">✨ ディバイン・プレゼントと 😈 ブラック・サンタがいるぞ！<br>寝ているけど、盗むと本気で追いかけてくる！</span>', 5500);
 }
 
 // --- セーブデータから復元 ---
@@ -1263,7 +1302,7 @@ $('startBtn').addEventListener('click', () => {
   sfx.hatch();
   if (save.got[5]) toast(`ぜんぶクリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">📖 ヒント帳でいつでも見返せるよ</span>`, 4000);
   else if (divineMode()) toast('✨ 奥のエリアのディバイン・プレゼントを盗もう！', 3000);
-  else toast('⬆️ 上のほうで<b>トナカイがねている</b>よ！<br>こっそりプレゼントを盗もう！', 3500);
+  else toast('⬆️ 上のほうで<b>ブラック・トナカイ</b>がねているよ！<br>こっそりプレゼントを盗もう！', 3500);
 });
 
 // =====================================================================
@@ -1337,29 +1376,39 @@ function update(dt) {
   if (tmNotice === 'cap' && save.train < trainCap()) tmNotice = null;
   beltTex.offset.y += dt * (training ? 3 : 0.4);
   if (TM_LEVELS[save.tmRank].rainbow) tmFrameMat.color.setHSL((clockT * 0.2) % 1, 0.8, 0.6);
-  if (treadmill.upSign.visible) treadmill.upSign.position.set(0, 4.4 + Math.abs(Math.sin(clockT * 4)) * 0.3, -2.1);
-  updateRankBtn();
+  if (treadmill.upSign.visible) { const k = 1 + Math.abs(Math.sin(clockT * 4)) * 0.08; treadmill.upSign.scale.set(treadmill.upSign.userData.w * k, treadmill.upSign.userData.h * k, 1); }
   animateBlocky(player, moving || training, training ? 16 : 12, dt, !!player.carrying);
 
-  // --- プレゼントを盗む（近くに出る「盗む」を長押し） ---
+  // --- 近くに出るプロンプト：「盗む」「ランクアップ」を長押し ---
   let near = null;
-  if (started && !player.carrying && !hatching && !modalOpen) {
+  const canAct = started && !player.carrying && !hatching && !modalOpen;
+  if (canAct) {
     for (const e of eggs) {
       if (e.state === 'pedestal' && e.root.visible && distXZ(pp, e.root.position) < (e.def.divine ? 3.2 : 2.6)) { near = e; break; }
     }
   }
-  if (near) {
-    if (!stealing || stealing.egg !== near) stealing = { egg: near, t: 0 };
-    const need = near.def.divine ? 1.3 : 0.8;
+  const rankNear = !near && canAct && canRankUp() && distXZ(pp, TM) < 4.5;
+  if (near || rankNear) {
+    const key = near || 'rank';
+    if (!stealing || stealing.egg !== key) {
+      stealing = { egg: key, t: 0 };
+      $('promptIcon').textContent = near ? '✋' : '⬆️';
+      $('promptLabel').innerHTML = (near ? '盗む' : 'ランクアップ') + '<small>長おし（E）</small>';
+    }
+    const need = near ? (near.def.divine ? 1.3 : 0.8) : 0.4;
     if (stealHeld) stealing.t += dt; else stealing.t = Math.max(0, stealing.t - dt * 2);
-    const v = near.root.position.clone(); v.y += 0.5; v.project(camera);
-    const sx = Math.min(window.innerWidth - 190, Math.max(10, (v.x + 1) / 2 * window.innerWidth + 50));
+    const v = near ? near.root.position.clone() : new THREE.Vector3(TM.x, 2, TM.z);
+    v.y += 0.5; v.project(camera);
+    const sx = Math.min(window.innerWidth - 230, Math.max(10, (v.x + 1) / 2 * window.innerWidth + 50));
     const sy2 = Math.min(window.innerHeight - 60, Math.max(60, (1 - v.y) / 2 * window.innerHeight));
     promptEl.style.left = sx + 'px'; promptEl.style.top = sy2 + 'px';
     promptEl.classList.remove('hidden');
     promptEl.style.setProperty('--p', Math.min(1, stealing.t / need));
-    if (stealing.t >= need) { stealHeld = false; promptEl.classList.add('hidden'); pickUp(near); }
-  } else if (!player.carrying || stealing) {
+    if (stealing.t >= need) {
+      stealHeld = false; promptEl.classList.add('hidden'); stealing = null;
+      if (near) pickUp(near); else rankUp();
+    }
+  } else {
     stealing = null;
     promptEl.classList.add('hidden');
   }
