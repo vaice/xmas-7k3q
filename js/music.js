@@ -29,6 +29,8 @@ const CHORD = {
   B: ['B1', 'F#2', ['B2', 'D#3', 'F#3']], Bm: ['B1', 'F#2', ['B2', 'D3', 'F#3']], E: ['E2', 'B2', ['E3', 'G#3', 'B3']],
   F: ['F2', 'C3', ['F3', 'A3', 'C4']], Dm: ['D2', 'A2', ['D3', 'F3', 'A3']],
   'F#': ['F#2', 'C#3', ['F#3', 'A#3', 'C#4']],
+  Gm: ['G2', 'D3', ['G3', 'Bb3', 'D4']], Cm: ['C3', 'G2', ['C4', 'Eb4', 'G3']], Eb: ['Eb2', 'Bb2', ['Eb3', 'G3', 'Bb3']],
+  Ab: ['Ab2', 'Eb3', ['Ab3', 'C4', 'Eb4']],
 };
 
 // ---------- 曲データ（1ステップ＝8分音符） ----------
@@ -129,6 +131,15 @@ const SONGS = {
   },
 };
 
+// やられたあとの「壊れたクリスマスソング」：ジングルベル（パブリックドメイン）を短調にして、
+// 調子のくるったオルゴールで、ゆっくり・ふらふら鳴らす
+SONGS.broken = {
+  bpm: 92, vol: 0.95,
+  lead: SONGS.xmas.lead.replace(/\b([BE])(-?\d)/g, '$1b$2'),
+  chords: SONGS.xmas.chords.trim().split(/\s+/).map(c => ({ G: 'Gm', C: 'Cm', Am: 'Eb', A: 'Ab', D: 'D' }[c] || c)).join(' '),
+  leadInst: 'musicbox', bassInst: 'pad', style: 'broken',
+};
+
 export function createMusic(getCtx) {
   let ctx = null, out = null, noiseBuf = null;
   let cur = null, curName = null, timer = null;
@@ -183,6 +194,14 @@ export function createMusic(getCtx) {
     },
     pluck(f, t, d, dest) { osc('triangle', f, t, Math.min(d, 0.25), 0.55, dest, { a: 0.005, rel: 0.12 }); },
     drive(f, t, d, dest) { osc('sawtooth', f, t, d * 0.8, 0.3, filt(dest, 'lowpass', 900, 3), { a: 0.005, rel: 0.04 }); },
+    musicbox(f, t, d, dest) {
+      // 音程がゆれて、ときどき音がとぶ、こわれたオルゴール
+      if (Math.random() < 0.07) return;
+      const det = (Math.random() - 0.5) * 70 + Math.sin(t * 0.7) * 40;
+      osc('sine', f, t, Math.min(d, 0.9), 0.32, dest, { a: 0.003, rel: 0.9, detune: det, vib: 3 });
+      osc('triangle', f * 2.01, t, 0.08, 0.08, dest, { a: 0.002, rel: 0.5, detune: det });
+      if (Math.random() < 0.25) osc('sine', f * 0.5, t + 0.03, 0.2, 0.1, dest, { a: 0.003, rel: 0.6, detune: -det * 2 }); // ずれた残響
+    },
     pad(f, t, d, dest) { osc('sine', f, t, d, 0.22, dest, { a: 0.6, rel: 0.8 }); },
     kick(t, dest) {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -249,6 +268,20 @@ export function createMusic(getCtx) {
       osc('square', b % 2 ? root * 8 : root * 6, t, 0.03, 0.03, filt(dest, 'highpass', 1200), { a: 0.002, rel: 0.03 }); // チクタク
       if (b === 0) for (const f of triad) osc('sawtooth', f * 2, t, spb * 7.5, 0.02, filt(dest, 'lowpass', 1400), { a: 0.02, rel: 0.1 });
       if (b === 0 && bar === 0) INST.crash(t, dest);
+    } else if (S.style === 'broken') {
+      // 低いうなり・遠くでなる鐘・レコードのノイズ
+      if (b === 0) {
+        INST.pad(root / 2, t, spb * 8, dest);
+        osc('sawtooth', root / 2, t, spb * 8, 0.035, filt(dest, 'lowpass', 220), { a: 0.8, rel: 1, detune: 12 });
+        for (const f of triad) osc('sine', f, t, spb * 7, 0.05, dest, { a: 0.9, rel: 1, detune: (Math.random() - 0.5) * 30 });
+      }
+      if (b === 0 && bar % 2 === 0) { // ゴーン…
+        osc('sine', root, t, 2.5, 0.22, dest, { a: 0.005, rel: 2.5, detune: -20 });
+        osc('sine', root * 2.76, t, 1.2, 0.06, dest, { a: 0.005, rel: 1.5 });
+      }
+      if (b === 4) INST.kick(t, filt(dest, 'lowpass', 160));
+      if (Math.random() < 0.5) noise(t + Math.random() * spb, 0.02, 0.05, dest, 'highpass', 3000); // パチパチ
+      if (b === 0 && Math.random() < 0.3) noise(t, spb * 6, 0.04, dest, 'bandpass', 500); // 風
     } else if (S.style === 'march') {
       const intro = bar < (S.loopFrom || 0);
       if (intro) {

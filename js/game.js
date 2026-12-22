@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=13';
-import { createMusic } from './music.js?v=13';
+import { HINTS, decodeHint } from './hints.js?v=14';
+import { createMusic } from './music.js?v=14';
 
 // =====================================================================
 // 設定
@@ -1098,7 +1098,7 @@ function initAudio() {
 }
 const music = createMusic(() => actx);
 // いまの状況でかける曲：ディバインを手に入れた後は勝利のファンファーレ
-const fieldMusic = () => (save.got[5] || player.carrying?.def.divine) ? 'victory' : save.boss === 2 ? 'hero' : 'xmas';
+const fieldMusic = () => (save.got[5] || player.carrying?.def.divine) ? 'victory' : save.boss === 2 ? 'hero' : save.boss === 1 ? 'broken' : 'xmas';
 document.addEventListener('visibilitychange', () => {
   if (!actx) return;
   if (document.hidden) actx.suspend(); else actx.resume();
@@ -1557,12 +1557,98 @@ function notify(title, html, ms = 9000) {
 }
 
 // --- 空の色 ---
-const SKY_DAY = new THREE.Color(0x9fd3ff), SKY_DARK = new THREE.Color(0x3d0a2a);
+const SKY_DAY = new THREE.Color(0x9fd3ff), SKY_DARK = new THREE.Color(0x3d0a2a), SKY_RUIN = new THREE.Color(0x2e2228);
+let ruinK = 0; // 0：ふつう 〜 1：ブラック・サンタにあらされたフィールド
+let skyK = 0;
 function setSky(k) {
-  scene.background.copy(SKY_DAY).lerp(SKY_DARK, k);
+  skyK = k;
+  scene.background.copy(SKY_DAY).lerp(SKY_RUIN, ruinK).lerp(SKY_DARK, k);
   scene.fog.color.copy(scene.background);
-  hemi.intensity = 1.3 - 0.85 * k;
-  sun.intensity = 1.7 - 1.25 * k;
+  hemi.intensity = (1.3 - 0.55 * ruinK) - (0.85 - 0.3 * ruinK) * k;
+  sun.intensity = (1.7 - 0.8 * ruinK) - (1.25 - 0.5 * ruinK) * k;
+}
+
+// --- ブラック・サンタにやられたあとの、荒れはてたフィールド ---
+const RUIN_SWAP = [ // [もとの色, 荒れたあとの色]
+  [0x1f7a3a, 0x3a3430], [0x23894a, 0x433a34], [0x2a9a55, 0x4b4038], // 木の葉 → 枯れ木
+  [0xe53935, 0x4a2020], [0xffd54a, 0x5a4a20], [0x42a5f5, 0x202c3a], [0xffffff, 0x555050], // 飾り玉
+];
+const ruinOrig = new Map();
+let ruinFx = null;
+function buildRuinFx() {
+  const g = new THREE.Group();
+  const scorchMat = new THREE.MeshBasicMaterial({ color: 0x140c0c, transparent: true, opacity: 0.55, depthWrite: false });
+  const fires = [], smokes = [];
+  const spots = [[-18, 12], [20, 4], [-8, -6], [12, -16], [-22, -22], [6, 8], [-14, 30 + 12], [24, 30], [-26, 2], [16, -30], [-6, -34], [26, -10]];
+  spots.forEach(([x, z], i) => {
+    const sc = new THREE.Mesh(new THREE.CircleGeometry(2.2 + (i % 3) * 0.9, 20), scorchMat);
+    sc.rotation.x = -Math.PI / 2; sc.position.set(x, 0.04 + i * 0.002, z); g.add(sc);
+    if (i % 2 === 0) { // 火（地面の赤い光も）
+      const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff5a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      f.position.set(x, 1.3, z); f.scale.set(2.8, 3.6, 1); f.userData.ph = i; g.add(f); fires.push(f);
+    }
+    for (let k = 0; k < 4; k++) { // けむり
+      const sm = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x2a2424, transparent: true, opacity: 0.5, depthWrite: false }));
+      sm.userData = { x, z, t: k / 4 }; g.add(sm); smokes.push(sm);
+    }
+  });
+  // 舞い上がる火の粉
+  const N = 220, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 80; pos[i * 3 + 1] = Math.random() * 20; pos[i * 3 + 2] = (Math.random() - 0.5) * 90; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const embers = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xff7a2a, size: 0.25, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  g.add(embers);
+  scene.add(g);
+  return { g, fires, smokes, embers, pos, scorchMat };
+}
+function applyRuin(k) {
+  ruinK = k;
+  for (const [from, to] of RUIN_SWAP) {
+    const m = matCache.get(from); if (!m) continue;
+    if (!ruinOrig.has(from)) ruinOrig.set(from, m.color.clone());
+    m.color.copy(ruinOrig.get(from)).lerp(new THREE.Color(to), k);
+  }
+  ground.material.color.set(0xf3f7fc).lerp(new THREE.Color(0x77706c), k);
+  snow.material.color.set(0xffffff).lerp(new THREE.Color(0x8a807c), k);
+  hemi.color.set(0xffffff).lerp(new THREE.Color(0xd0a8a0), k);
+  sun.color.set(0xffffff).lerp(new THREE.Color(0xff9070), k);
+  scene.fog.near = 50 - 30 * k; scene.fog.far = 100 - 28 * k;
+  if (k > 0 && !ruinFx) ruinFx = buildRuinFx();
+  if (ruinFx) {
+    ruinFx.g.visible = k > 0;
+    ruinFx.scorchMat.opacity = 0.55 * k;
+    ruinFx.embers.material.opacity = 0.9 * k;
+    ruinFx.fires.forEach(f => { f.material.opacity = k; });
+    ruinFx.smokes.forEach(sm => { sm.userData.k = k; });
+  }
+  setSky(skyK);
+}
+async function setRuin(on, dur = 0) {
+  const from = ruinK, to = on ? 1 : 0;
+  if (dur <= 0) { applyRuin(to); return; }
+  await tween(dur, k => applyRuin(from + (to - from) * smooth(k)));
+}
+function updateRuin(dt) {
+  if (!ruinFx || !ruinFx.g.visible) return;
+  const k = ruinK;
+  ruinFx.fires.forEach(f => {
+    const fl = 1 + Math.sin(clockT * 13 + f.userData.ph) * 0.15 + Math.sin(clockT * 7.3 + f.userData.ph * 2) * 0.1;
+    f.scale.set(2.8 * fl, 3.6 * fl, 1);
+  });
+  ruinFx.smokes.forEach(sm => {
+    const u = sm.userData; u.t = (u.t + dt * 0.12) % 1;
+    sm.position.set(u.x + Math.sin(u.t * 4 + u.x) * 0.8 + u.t * 2.5, 1 + u.t * 9, u.z);
+    const sz = 2 + u.t * 5; sm.scale.set(sz, sz, 1);
+    sm.material.opacity = Math.sin(u.t * Math.PI) * 0.55 * (u.k ?? k);
+  });
+  const p = ruinFx.pos;
+  for (let i = 0; i < p.length; i += 3) {
+    p[i + 1] += dt * (1.2 + (i % 7) * 0.25);
+    p[i] += Math.sin(clockT * 1.5 + i) * dt * 0.6;
+    if (p[i + 1] > 20) p[i + 1] = 0;
+  }
+  ruinFx.embers.geometry.attributes.position.needsUpdate = true;
+  ruinFx.embers.position.set(camTarget.x * 0.6, 0, camTarget.z * 0.6);
 }
 
 // --- 粒（火花・光） ---
@@ -1827,11 +1913,13 @@ async function defeat() {
   gateBarrier.visible = false;
   updateBossHUD();
   setCine(false);
-  music.play('xmas', 0.1);
+  const firstLoss = P1 && !save.boss;
+  if (firstLoss) { save.boss = 1; writeSave(); setRuin(true); }
+  music.play(fieldMusic(), 0.1);
   await fade('#000', 0, 0.8);
-  if (P1 && !save.boss) {
-    save.boss = 1; writeSave(); updateHUD();
-    toast(`${PLAYER_NAME}はやられてしまった……`, 2200);
+  if (firstLoss) {
+    updateHUD();
+    toast(`${PLAYER_NAME}はやられてしまった……<br><span style="font-size:22px">クリスマスタウンが、あらされてしまった……</span>`, 2600);
     await wait(2.4);
     notify('📢 うわさ', `街の噂だ。<b>${CROW_N}</b> が<br>クリスマスタウンに戻ってきたぞ……！`);
     crowAppear();
@@ -2238,6 +2326,7 @@ async function finale() {
   holySign.visible = true;
   sm.g.visible = false; santa.state = 'gone';
   evilEyeMat.emissiveIntensity = 1.2;
+  applyRuin(0);
   setSky(0);
   wings.scale.setScalar(0.75); santaLight.intensity = 1.5;
   goodSanta.armR.rotation.x = 0;
@@ -2248,6 +2337,7 @@ async function finale() {
   await wait(0.3);
   await fade('#ffffff', 0, 1.4);
   await say(SANTA_N, 'ふぅ……。これでブラック・サンタも、しばらくは静かに眠るだろう。', HOLY);
+  await say(SANTA_N, '見てごらん。あらされたクリスマスタウンも、すっかり元どおりだ。', HOLY);
   await say(SANTA_N, `${PLAYER_NAME}、こわかったね。さいごまで、よくがんばった！`, HOLY);
   await say(SANTA_N, 'ディバイン・プレゼントは、すぐそこだ。さあ、君自身の手でつかみとりなさい！', HOLY);
   // 8. ディバイン・プレゼントを取りに行けるようにする
@@ -2269,6 +2359,7 @@ async function finale() {
 // セーブデータからの復元（ボス関係）
 playerSword.visible = !!save.sword;
 if (save.boss) crow.g.visible = true;
+if (save.boss === 1) applyRuin(1);
 if (save.boss === 2 && !save.got[5]) {
   santa.model.g.visible = false; santa.state = 'gone';
   goodSanta.g.visible = true; goodSanta.g.position.set(-4, 0, -58); goodSanta.g.rotation.set(0, 0.6, 0);
@@ -2425,6 +2516,7 @@ function update(dt) {
   beltTex.offset.y += dt * (training ? 3 : 0.4);
   if (TM_LEVELS[save.tmRank].rainbow) tmFrameMat.color.setHSL((clockT * 0.2) % 1, 0.8, 0.6);
   updateGuide(dt, pp);
+  updateRuin(dt);
   if (treadmill.upSign.visible) { const k = 1 + Math.abs(Math.sin(clockT * 4)) * 0.08; treadmill.upSign.scale.set(treadmill.upSign.userData.w * k, treadmill.upSign.userData.h * k, 1); }
   if (!cine || moving) animateBlocky(player, moving || training, training ? 16 : 12, dt, !!player.carrying);
   updateBossWorld(dt);
