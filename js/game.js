@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=19';
-import { createMusic } from './music.js?v=19';
+import { HINTS, decodeHint } from './hints.js?v=20';
+import { createMusic } from './music.js?v=20';
 
 // =====================================================================
 // 設定
@@ -265,8 +265,9 @@ for (let x = -30; x <= 30; x += 2) {
   b.position.set(x, h / 2, WALL_Z); b.castShadow = true; b.receiveShadow = true; scene.add(b);
   obstacles.push({ x, z: WALL_Z, r: 1.1 });
 }
-box(1.2, 5.6, 1.7, 0xc62828, -5, 2.8, WALL_Z); box(1.2, 5.6, 1.7, 0xc62828, 5, 2.8, WALL_Z);
-box(1.5, 0.4, 2.0, 0xffd54a, -5, 5.8, WALL_Z); box(1.5, 0.4, 2.0, 0xffd54a, 5, 5.8, WALL_Z);
+box(1.25, 5.6, 1.78, 0xc62828, -5, 2.8, WALL_Z); box(1.25, 5.6, 1.78, 0xc62828, 5, 2.8, WALL_Z);
+// 金のかざり（赤い横木と面が重なってチラつかないように、少し上・少し大きめに）
+box(1.6, 0.5, 2.0, 0xffd54a, -5, 6.0, WALL_Z); box(1.6, 0.5, 2.0, 0xffd54a, 5, 6.0, WALL_Z);
 box(11.4, 0.8, 1.7, 0xc62828, 0, 5.6, WALL_Z);
 const doorL = new THREE.Group(); doorL.position.set(-4.4, 0, WALL_Z); scene.add(doorL);
 const doorR = new THREE.Group(); doorR.position.set(4.4, 0, WALL_Z); scene.add(doorR);
@@ -2871,7 +2872,7 @@ function update(dt) {
     }
     const need = near ? 0.8 : rankNear ? 0.4 : petNear ? 0.2 : 0.25;
     if (stealHeld) stealing.t += dt; else stealing.t = Math.max(0, stealing.t - dt * 2);
-    const v = near ? near.root.position.clone() : rankNear ? new THREE.Vector3(TM.x, 2, TM.z) : petNear ? petNear.g.position.clone().setY(1.5) : crow.g.position.clone().setY(2.5);
+    const v = near ? near.root.position.clone() : rankNear ? new THREE.Vector3(TM.x, 2, TM.z) : petNear ? petNear.g.position.clone().setY(1.5) : santaNear ? goodSanta.g.position.clone().setY(3) : crow.g.position.clone().setY(2.5);
     v.y += 0.5; v.project(camera);
     const sx = Math.min(window.innerWidth - 230, Math.max(10, (v.x + 1) / 2 * window.innerWidth + 50));
     const sy2 = Math.min(window.innerHeight - 60, Math.max(60, (1 - v.y) / 2 * window.innerHeight));
