@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=14';
-import { createMusic } from './music.js?v=14';
+import { HINTS, decodeHint } from './hints.js?v=15';
+import { createMusic } from './music.js?v=15';
 
 // =====================================================================
 // 設定
@@ -1570,8 +1570,7 @@ function setSky(k) {
 
 // --- ブラック・サンタにやられたあとの、荒れはてたフィールド ---
 const RUIN_SWAP = [ // [もとの色, 荒れたあとの色]
-  [0x1f7a3a, 0x3a3430], [0x23894a, 0x433a34], [0x2a9a55, 0x4b4038], // 木の葉 → 枯れ木
-  [0xe53935, 0x4a2020], [0xffd54a, 0x5a4a20], [0x42a5f5, 0x202c3a], [0xffffff, 0x555050], // 飾り玉
+  [0x1f7a3a, 0x3a3430], [0x23894a, 0x433a34], [0x2a9a55, 0x4b4038], // 木の葉 → 枯れ木（ほかの物と共有していない色だけ）
 ];
 const ruinOrig = new Map();
 let ruinFx = null;
@@ -1614,6 +1613,7 @@ function applyRuin(k) {
   sun.color.set(0xffffff).lerp(new THREE.Color(0xff9070), k);
   scene.fog.near = 50 - 30 * k; scene.fog.far = 100 - 28 * k;
   if (k > 0 && !ruinFx) ruinFx = buildRuinFx();
+  if (k > 0) addOutline(santa.model); // 暗いフィールドでも黒いサンタが見えるように赤いふちどり
   if (ruinFx) {
     ruinFx.g.visible = k > 0;
     ruinFx.scorchMat.opacity = 0.55 * k;
@@ -1730,6 +1730,12 @@ const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.07, 8, 32), new THRE
 halo.rotation.x = Math.PI / 2; halo.position.y = 1.85; goodSanta.head.add(halo); halo.visible = false;
 const santaLight = new THREE.PointLight(0xffe7a0, 0, 16); santaLight.position.y = 3; goodSanta.g.add(santaLight);
 goodSanta.g.visible = false;
+// 暗い場面でもサンタがはっきり見えるように、少し自分で光らせる
+goodSanta.g.traverse(o => {
+  if (!o.isMesh || !o.material || !o.material.color || o.material.transparent || o === halo) return;
+  o.material = o.material.clone();
+  o.material.emissive = o.material.color.clone().multiplyScalar(0.45);
+});
 
 // --- さすらいの剣士 クロウ ---
 function makeSwordsman() {
@@ -1990,6 +1996,8 @@ const glowTex = (() => {
 // 赤く光るふちどり（裏返した少し大きいコピーを重ねる）
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0xff1744, side: THREE.BackSide });
 function addOutline(model) {
+  if (model.outlined) return;
+  model.outlined = true;
   const list = [];
   model.g.traverse(o => { if (o.isMesh && !o.userData.outline && !(o.material && o.material.transparent)) list.push(o); });
   for (const o of list) {
@@ -2218,7 +2226,8 @@ async function finale() {
   });
   const dir = V3(b.x - pp.x, 0, b.z - pp.z).normalize();
   const domeC = pp.clone().addScaledVector(dir, 1.1);
-  const contact = domeC.clone().addScaledVector(dir, 3.6 + 1.9); contact.y = 2.3;
+  const DOME_R = 5.6;
+  const contact = domeC.clone().addScaledVector(dir, DOME_R + 1.9); contact.y = 2.8;
   const midP = from.clone().lerp(contact, 0.55);
   sfx.boom();
   await tween(0.55, k => { ball.position.lerpVectors(from, midP, k); });
@@ -2232,8 +2241,8 @@ async function finale() {
   music.play('hero', 0.2);
   burst(V3(goodSanta.g.position.x, 2, goodSanta.g.position.z), 0xfff3b0, 30, 9, 1.2, 0.8, 2);
   const domeMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
-  const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(3.62, 2), new THREE.MeshBasicMaterial({ color: 0xffd54a, wireframe: true, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_R, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+  const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(DOME_R + 0.02, 3), new THREE.MeshBasicMaterial({ color: 0xffd54a, wireframe: true, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
   dome.add(wire); dome.position.copy(domeC); dome.position.y = 0; dome.scale.setScalar(0.01); scene.add(dome);
   await tween(1.0, k => {
     dome.scale.setScalar(Math.min(1, k * 3));
