@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=8';
-import { createMusic } from './music.js?v=8';
+import { HINTS, decodeHint } from './hints.js?v=9';
+import { createMusic } from './music.js?v=9';
 
 // =====================================================================
 // 設定
@@ -1926,6 +1926,101 @@ function updateAura(dt) {
     s.scale.setScalar((big ? 0.7 : 0.5) * sc);
   });
 }
+// --- セレスティアルスター用：空の魔法陣・羽・回るカメラ ---
+const magicTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 1024;
+  const x = c.getContext('2d'); x.translate(512, 512);
+  x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.shadowColor = '#ffd54a'; x.shadowBlur = 16;
+  const ring = (r, w) => { x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.stroke(); };
+  ring(500, 10); ring(472, 4); ring(382, 6); ring(362, 3); ring(205, 5); ring(80, 4);
+  x.font = 'bold 50px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const chars = [...'✦ ETERNAL DIVINE ✦ CELESTIAL STAR ✦ HOLY NOEL ✦ MERRY CHRISTMAS '];
+  chars.forEach((ch, i) => { x.save(); x.rotate(i / chars.length * Math.PI * 2); x.fillText(ch, 0, -427); x.restore(); });
+  x.lineWidth = 5;
+  for (const off of [0, Math.PI]) {
+    x.beginPath();
+    for (let i = 0; i <= 3; i++) { const a = off + i * 2 * Math.PI / 3 - Math.PI / 2; const px = Math.cos(a) * 362, py = Math.sin(a) * 362; if (i) x.lineTo(px, py); else x.moveTo(px, py); }
+    x.stroke();
+  }
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.beginPath(); x.arc(Math.cos(a) * 290, Math.sin(a) * 290, 20, 0, Math.PI * 2); x.stroke(); }
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; x.beginPath(); x.moveTo(Math.cos(a) * 205, Math.sin(a) * 205); x.lineTo(Math.cos(a) * 80, Math.sin(a) * 80); x.stroke(); }
+  x.beginPath();
+  for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 28 : 70; if (i) x.lineTo(Math.cos(a) * r, Math.sin(a) * r); else x.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+let magic = null;
+function makeMagicCircle() {
+  const g = new THREE.Group();
+  const mk = (size, color) => {
+    const m = new THREE.MeshBasicMaterial({ map: magicTex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); p.rotation.x = -Math.PI / 2; return p;
+  };
+  const outer = mk(32, 0xfff0b0), inner = mk(18, 0xffd54a);
+  inner.position.y = -2;
+  const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff3b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glowS.scale.setScalar(26); glowS.position.y = -1;
+  g.add(outer, inner, glowS);
+  g.userData = { outer, inner, glowS, mats: [outer.material, inner.material, glowS.material], power: 0 };
+  scene.add(g);
+  return g;
+}
+const featherTex = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255,255,255,0.95)';
+  x.beginPath(); x.moveTo(32, 6); x.quadraticCurveTo(64, 52, 34, 122); x.quadraticCurveTo(2, 60, 32, 6); x.fill();
+  x.strokeStyle = 'rgba(214,190,130,0.95)'; x.lineWidth = 3;
+  x.beginPath(); x.moveTo(32, 12); x.quadraticCurveTo(36, 70, 33, 127); x.stroke();
+  x.strokeStyle = 'rgba(230,230,240,0.8)'; x.lineWidth = 1.5;
+  for (let i = 0; i < 9; i++) { const y = 30 + i * 9; x.beginPath(); x.moveTo(33, y); x.lineTo(12 + i, y - 10); x.moveTo(34, y); x.lineTo(52 - i, y - 10); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const feathers = [];
+let featherSrc = null; // { wings: 毎秒の数, sky: 毎秒の数, acc }
+function spawnFeather(pos, vel, size) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: featherTex, transparent: true, depthWrite: false, color: Math.random() < 0.25 ? 0xfff3c4 : 0xffffff }));
+  s.position.copy(pos); s.scale.set(size * 0.5, size, 1); s.material.rotation = Math.random() * 6.28;
+  scene.add(s);
+  feathers.push({ s, v: vel, t: 0, life: 4 + Math.random() * 3, spin: (Math.random() - 0.5) * 4, ph: Math.random() * 6.28, size });
+}
+function updateFeathers(dt) {
+  if (featherSrc) {
+    featherSrc.acc = (featherSrc.acc || 0) + dt;
+    const gp = goodSanta.g.position;
+    for (let n = Math.floor(featherSrc.acc * (featherSrc.wings || 0)); n > 0; n--) {
+      const a = Math.random() * 6.28;
+      spawnFeather(V3(gp.x + (Math.random() - 0.5) * 2, gp.y + 2.6, gp.z), V3(Math.cos(a) * (3 + Math.random() * 5), 2 + Math.random() * 4, Math.sin(a) * (3 + Math.random() * 5)), 0.7);
+    }
+    for (let n = Math.floor(featherSrc.acc * (featherSrc.sky || 0)); n > 0; n--) {
+      spawnFeather(V3((Math.random() - 0.5) * 34, 18 + Math.random() * 12, -66 + (Math.random() - 0.5) * 26), V3((Math.random() - 0.5) * 2, -3 - Math.random() * 3, (Math.random() - 0.5) * 2), 1.4 + Math.random() * 0.8);
+    }
+    if (featherSrc.acc * Math.max(featherSrc.wings || 0, featherSrc.sky || 0) >= 1) featherSrc.acc = 0;
+  }
+  for (let i = feathers.length - 1; i >= 0; i--) {
+    const f = feathers[i];
+    f.t += dt;
+    f.v.x *= 1 - dt * 0.8; f.v.z *= 1 - dt * 0.8; f.v.y += (-1.6 - f.v.y) * dt * 1.2;
+    f.s.position.addScaledVector(f.v, dt);
+    f.s.position.x += Math.sin(f.t * 2.4 + f.ph) * dt * 1.2;
+    f.s.material.rotation = Math.sin(f.t * 2 + f.ph) * 0.9 + f.spin * f.t * 0.3;
+    f.s.material.opacity = Math.min(1, f.t * 4, (f.life - f.t) * 1.5);
+    if (f.t >= f.life || f.s.position.y < 0.1) { scene.remove(f.s); f.s.material.dispose(); feathers.splice(i, 1); }
+  }
+  if (magic) {
+    const u = magic.userData;
+    u.outer.rotation.z += dt * (0.3 + u.power * 1.2);
+    u.inner.rotation.z -= dt * (0.5 + u.power * 2);
+    u.glowS.material.opacity = Math.min(1, u.mats[0].opacity) * (0.35 + u.power * 0.5) * (0.85 + Math.sin(clockT * 8) * 0.15);
+  }
+}
+// カメラをぐるぐる回す
+let orbit = null;
+function updateOrbit(dt) {
+  if (!orbit) return;
+  orbit.a += dt * orbit.sp;
+  cineCam = { pos: V3(orbit.cx + Math.cos(orbit.a) * orbit.r, orbit.y + Math.sin(orbit.a * 0.7) * orbit.yAmp, orbit.cz + Math.sin(orbit.a) * orbit.r), look: V3(orbit.cx, orbit.lookY, orbit.cz), snap: true };
+}
 const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true);
 function lightBeam(x, z, r) {
   const m = new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0xfff3b0 : 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -2056,20 +2151,35 @@ async function finale() {
     if (Math.random() < 0.5) burst(V3(sp.x, sp.y + 2.5, sp.z), 0xfff3b0, 2, 4, 0.9, 0.6, -1);
   });
   goodSanta.armR.rotation.x = -Math.PI * 0.95;
+  // 7. 詠唱：天空に魔法陣、カメラがまわる、羽が舞う
+  magic = makeMagicCircle(); magic.position.set(0, 24, -66);
+  orbit = { cx: 0, cz: -62, r: 28, y: 11, yAmp: 3, lookY: 13, a: Math.PI * 0.4, sp: 0.35 };
+  featherSrc = { wings: 14 };
+  sfx.holy(); blink('#fffbe0', 0.4);
+  const appear = tween(1.8, k => { const e = smooth(k); magic.scale.setScalar(0.05 + e * 0.95); magic.userData.mats[0].opacity = e; magic.userData.mats[1].opacity = e; magic.userData.mats[2].opacity = e; });
+  await say(SANTA_N, '汝、その諷意なる封印の中で安息を得るだろう……', HOLY);
+  await appear;
+  orbit.sp = 0.7; magic.userData.power = 0.5; featherSrc = { wings: 22, sky: 10 };
+  sfx.charge(1.2);
   const holyImg = portrait(goodSanta, 3.0, 6.4);
-  await cutin(holyImg, '<span class="small">サンタ</span>永遠に眠れ――<br>エターナル・ディバイン＝<br>メロジョイ・<br>セレスティアルスター！！', 'holy', 3800);
-  // 7. 天空から光が降りそそぐ
-  camShot(V3(-2.8, 1.8, -42.3), V3(0, 13, -66));
+  await cutin(holyImg, '<span class="small">サンタ</span>永遠に儚く――<br>セレスティアルスター！！', 'holy', 3400);
+  // 8. 天空から光が何本も降りそそぐ（カメラは高速で回る）
+  orbit = { cx: 0, cz: -65, r: 31, y: 14, yAmp: 5, lookY: 12, a: orbit.a, sp: 1.0 };
+  magic.userData.power = 1;
+  featherSrc = { wings: 20, sky: 45 };
   sfx.holy();
-  await tween(0.8, k => setSky(1 - k * 0.3));
+  await tween(0.6, k => setSky(1 - k * 0.3));
   const rain = (async () => {
-    for (let i = 0; i < 36; i++) {
-      lightBeam((Math.random() - 0.5) * 16, -67.5 + (Math.random() - 0.5) * 10, 0.5 + Math.random() * 0.7);
-      await wait(0.09);
+    for (let i = 0; i < 44; i++) {
+      for (let n = 0; n < 2; n++) lightBeam((Math.random() - 0.5) * 24, -66 + (Math.random() - 0.5) * 16, 0.5 + Math.random() * 0.8);
+      if (i % 6 === 0) sfx.holy();
+      await wait(0.11);
     }
   })();
-  await tween(3.3, k => { sm.g.rotation.z = Math.sin(k * 50) * 0.06; sm.g.rotation.x = -Math.sin(k * 37) * 0.05; });
+  await tween(5.2, k => { sm.g.rotation.z = Math.sin(k * 70) * 0.06; sm.g.rotation.x = -Math.sin(k * 47) * 0.05; });
   await rain;
+  orbit = null;
+  camShot(V3(-2.8, 1.8, -42.3), V3(0, 13, -66), true);
   const pillarMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const pillar = new THREE.Mesh(beamGeo, pillarMat); pillar.scale.set(1, 120, 1); pillar.position.set(0, 60, -67.5); scene.add(pillar);
   const scream = say(BS, 'ギャアアアアアアア……！！ プ……プレゼントォォォォ……！！', { ...EVIL, shake: true, speed: 30, auto: 900 });
@@ -2084,6 +2194,8 @@ async function finale() {
   await fade('#ffffff', 1, 0.9);
   // 片付け
   scene.remove(pillar); pillarMat.dispose();
+  if (magic) { scene.remove(magic); magic = null; }
+  featherSrc = null; orbit = null;
   if (aura) { scene.remove(aura); aura = null; }
   holySign.visible = true;
   sm.g.visible = false; santa.state = 'gone';
@@ -2133,6 +2245,8 @@ if (save.got[5]) {
 
 function updateBossWorld(dt) {
   updateParts(dt);
+  updateFeathers(dt);
+  updateOrbit(dt);
   updateAura(dt);
   // 剣をふる
   if (player.atkCd > 0) player.atkCd -= dt;
