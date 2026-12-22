@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=12';
-import { createMusic } from './music.js?v=12';
+import { HINTS, decodeHint } from './hints.js?v=13';
+import { createMusic } from './music.js?v=13';
 
 // =====================================================================
 // 設定
@@ -75,7 +75,11 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h);
   camera.aspect = w / h;
+  // 縦長の画面（iPhone）では上下の視野を広げて、横の見える範囲を確保する
+  camera.fov = camera.aspect < 1 ? Math.min(80, 2 * Math.atan(Math.tan(25 * Math.PI / 180) * 0.8 / camera.aspect) * 180 / Math.PI) : 50;
   camera.updateProjectionMatrix();
+  document.body.classList.toggle('phone', Math.min(w, h) < 600);
+  document.body.classList.toggle('portrait', h > w);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -1179,7 +1183,7 @@ function showHint(idx, onClose, again = false) {
     $('hmTitle').textContent = again ? `${def.petName}がおしえてくれたよ！` : def.petName;
     $('hmLbl').textContent = `🗺️ 本物のプレゼントのありか（${idx + 1}こめ）`;
   }
-  $('hmTitle').style.fontSize = again ? '' : '42px';
+  $('hmTitle').classList.toggle('name', !again);
   $('hmText').textContent = decodeHint(HINTS[idx]);
   $('hintModal').classList.remove('hidden');
   $('hmClose').onclick = () => {
@@ -2570,7 +2574,7 @@ function update(dt) {
     cineCam.snap = false;
     camPos.lerp(cineCam.pos, k); camLook.lerp(cineCam.look, k);
   } else {
-    const dist = camDist * (camera.aspect < 1 ? 1.35 : 1);
+    const dist = camDist * (camera.aspect < 1 ? 1.15 : 1);
     const hp = Math.cos(camPitch) * dist, vp = Math.sin(camPitch) * dist;
     camPos.set(camTarget.x + Math.sin(camYaw) * hp, 1.5 + vp, camTarget.z + Math.cos(camYaw) * hp);
     camLook.set(camTarget.x, 1.5, camTarget.z);

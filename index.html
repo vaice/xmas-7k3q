@@ -154,6 +154,57 @@
   #nfText { font-size: 21px; font-weight: 700; line-height: 1.5; }
   .confetti { position: fixed; top: -20px; width: 12px; height: 18px; z-index: 30; pointer-events: none; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  #hmTitle.name { font-size: 42px; }
+
+  /* ---------- iPhone など小さい画面 ---------- */
+  body.phone .pill { font-size: 15px; padding: 5px 10px; margin-bottom: 6px; border-radius: 10px; }
+  body.phone #speed .slow { font-size: 12px; }
+  body.phone #trainPill { gap: 6px; }
+  body.phone #trBar { width: 70px; height: 14px; }
+  body.phone #trainPill.max #trTxt { font-size: 16px; }
+  body.phone #trTxt { min-width: 0; white-space: nowrap; }
+  body.phone .lblTxt { display: none; }
+  .phTxt { display: none; }
+  body.phone .phTxt { display: inline; }
+  body.phone #hud { left: 8px; right: 8px; top: calc(env(safe-area-inset-top) + 8px); }
+  body.phone .hudBtns .btn { white-space: nowrap; font-size: 18px; padding: 6px 10px !important; border-radius: 10px; }
+  body.phone #toast { font-size: 20px; top: 30%; }
+  body.phone .overlay { padding: 14px; }
+  body.phone .card { padding: 0 16px 18px; }
+  body.phone .card .head { margin: 0 -16px 12px; padding: 10px 46px; font-size: 19px; white-space: nowrap; }
+  body.phone .card .x { width: 44px; height: 44px; font-size: 22px; top: -10px; right: -8px; }
+  body.phone .card h1 { font-size: min(34px, 8.6vw); white-space: nowrap; letter-spacing: 0; }
+  body.phone .card h2 { font-size: 22px; }
+  body.phone #hmTitle.name { font-size: 32px; }
+  body.phone .card p { font-size: 16px; }
+  body.phone .card .big { font-size: 54px; }
+  body.phone .hintbox { font-size: 19px; padding: 12px; margin: 12px 0 14px; }
+  body.phone .hintbox .lbl { font-size: 13px; }
+  body.phone .rar { font-size: 16px; }
+  body.phone .btn { font-size: 19px; }
+  body.phone #startBtn { font-size: 26px !important; padding: 12px 32px !important; }
+  body.phone #joy { width: 120px; height: 120px; margin: -60px 0 0 -60px; left: calc(env(safe-area-inset-left) + 80px); top: calc(100% - 120px - env(safe-area-inset-bottom)); }
+  body.phone #joyKnob { width: 54px; height: 54px; }
+  body.phone #jumpBtn { width: 84px; height: 84px; font-size: 36px; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(env(safe-area-inset-bottom) + 34px); }
+  body.phone #prompt { font-size: 19px; padding: 6px 14px 6px 6px; gap: 8px; }
+  body.phone #prompt .ring { width: 46px; height: 46px; }
+  body.phone #prompt .ring span { width: 36px; height: 36px; font-size: 17px; }
+  body.phone #prompt small { font-size: 11px; }
+  body.phone #steal { bottom: calc(env(safe-area-inset-bottom) + 190px); width: 230px; font-size: 18px; }
+  body.phone #dialog { padding: 10px 14px 14px; border-width: 3px; }
+  body.phone #dlgName { font-size: 15px; }
+  body.phone #dlgText { font-size: 18px; }
+  body.phone #dlgNext { font-size: 14px; }
+  body.phone #notify { top: calc(env(safe-area-inset-top) + 130px); width: 90vw; padding: 8px 12px; }
+  body.phone #nfTitle { font-size: 14px; }
+  body.phone #nfText { font-size: 16px; }
+  body.phone #bossHud { width: 80vw; top: calc(env(safe-area-inset-top) + 130px); }
+  body.phone #bossName { font-size: 17px; }
+  body.phone #bossBar { height: 18px; }
+  body.phone #hearts { font-size: 20px; }
+  body.phone.portrait #cutin .band { height: 36vh; flex-direction: column; gap: 0; }
+  body.phone.portrait #ciImg { height: 58%; }
+  body.phone.portrait #ciText { font-size: 7.4vw; max-width: 84vw; text-align: center; }
 </style>
 </head>
 <body>
@@ -164,12 +215,12 @@
   <div>
     <div class="pill outline" id="eggs">🎁 0 / 5</div><br>
     <div class="pill outline" id="speed">⚡ Speed <span class="num">16</span></div><br>
-    <div class="pill outline" id="trainPill"><span id="trLbl">🏃 トレーニング</span><div id="trBar"><div id="trFill"></div></div><span id="trTxt"></span></div>
+    <div class="pill outline" id="trainPill"><span id="trLbl">🏃<span class="lblTxt"> トレーニング</span></span><div id="trBar"><div id="trFill"></div></div><span id="trTxt"></span></div>
   </div>
   <div class="hudBtns">
     <button class="btn blue outline" id="bgmBtn" aria-label="BGM オン/オフ">🎵</button>
     <div class="hudCol">
-      <button class="btn gray outline resetBtn" id="resetBtn3" style="font-size:18px;padding:10px 14px">🔄 最初から遊ぶ</button>
+      <button class="btn gray outline resetBtn" id="resetBtn3" style="font-size:18px;padding:10px 14px">🔄<span class="lblTxt"> 最初から遊ぶ</span><span class="phTxt"> 最初から</span></button>
     </div>
   </div>
 </div>
@@ -193,7 +244,6 @@
 <!-- スタート画面 -->
 <div class="overlay" id="startScreen">
   <div class="card" style="padding-top:18px">
-    <div class="big">😈🛷🎁</div>
     <h1>プレゼントを盗め！</h1>
     <p class="outline"><b>Merry Christmas、慧！</b><br>悪い<b>ブラック・トナカイ</b>がプレゼントを独り占めしているよ。</p>
     <button class="btn red outline" id="startBtn" style="font-size:30px;padding:14px 40px">スタート！</button>
@@ -230,6 +280,6 @@
 </div>
 
 
-<script type="module" src="js/game.js?v=12"></script>
+<script type="module" src="js/game.js?v=13"></script>
 </body>
 </html>
