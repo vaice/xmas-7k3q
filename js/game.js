@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=9';
-import { createMusic } from './music.js?v=9';
+import { HINTS, decodeHint } from './hints.js?v=10';
+import { createMusic } from './music.js?v=10';
 
 // =====================================================================
 // 設定
@@ -371,6 +371,40 @@ const treadmill = (() => {
   scene.add(g);
   return { g, label: null, upSign: null };
 })();
+// --- ランクアップできるときの赤い矢印（ロブロックス風の誘導） ---
+const guideMat = new THREE.MeshStandardMaterial({ color: 0xff1f1f, emissive: 0xb00000, emissiveIntensity: 0.6, roughness: 0.4 });
+const tmArrow = new THREE.Group();
+{
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.1, 4), guideMat); head.rotation.x = Math.PI; head.rotation.y = Math.PI / 4; head.position.y = 0.55;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.5), guideMat); shaft.position.y = 1.6;
+  tmArrow.add(head, shaft);
+  tmArrow.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+tmArrow.position.set(TM.x, 3.6, TM.z + 0.6); tmArrow.scale.setScalar(1.3); tmArrow.visible = false; scene.add(tmArrow);
+// 地面の矢印の列（プレイヤー → ランニングマシーン）
+const chevShape = new THREE.Shape();
+chevShape.moveTo(0, 0.6); chevShape.lineTo(0.7, 0); chevShape.lineTo(0.7, -0.4); chevShape.lineTo(0, 0.2); chevShape.lineTo(-0.7, -0.4); chevShape.lineTo(-0.7, 0); chevShape.closePath();
+const chevGeo = new THREE.ShapeGeometry(chevShape); chevGeo.rotateX(-Math.PI / 2);
+const chevMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.9, depthWrite: false });
+const chevrons = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(chevGeo, chevMat); m.scale.setScalar(1.4); m.visible = false; scene.add(m); return m; });
+function updateGuide(dt, pp) {
+  const show = started && !cine && !boss.active && !hatching && !modalOpen && canRankUp();
+  tmArrow.visible = show;
+  if (show) { tmArrow.position.y = 3.6 + Math.abs(Math.sin(clockT * 3)) * 1.0; tmArrow.rotation.y += dt * 2; }
+  const dx = TM.x - pp.x, dz = TM.z - pp.z, d = Math.hypot(dx, dz);
+  const path = show && !player.carrying && d > 4.5;
+  const ux = dx / (d || 1), uz = dz / (d || 1), yaw = Math.atan2(-ux, -uz);
+  const off = (clockT * 2.2) % 1.8;
+  chevrons.forEach((c, i) => {
+    const t = 1.6 + i * 1.8 + off;
+    c.visible = path && t < d - 2;
+    if (!c.visible) return;
+    c.position.set(pp.x + ux * t, 0.09, pp.z + uz * t);
+    c.rotation.y = yaw;
+  });
+  chevMat.opacity = 0.65 + Math.sin(clockT * 6) * 0.25;
+}
+
 function refreshTreadmill() {
   const lv = TM_LEVELS[save.tmRank];
   if (!lv.rainbow) tmFrameMat.color.setHex(lv.color);
@@ -2379,6 +2413,7 @@ function update(dt) {
   if (tmNotice === 'cap' && save.train < trainCap()) tmNotice = null;
   beltTex.offset.y += dt * (training ? 3 : 0.4);
   if (TM_LEVELS[save.tmRank].rainbow) tmFrameMat.color.setHSL((clockT * 0.2) % 1, 0.8, 0.6);
+  updateGuide(dt, pp);
   if (treadmill.upSign.visible) { const k = 1 + Math.abs(Math.sin(clockT * 4)) * 0.08; treadmill.upSign.scale.set(treadmill.upSign.userData.w * k, treadmill.upSign.userData.h * k, 1); }
   if (!cine || moving) animateBlocky(player, moving || training, training ? 16 : 12, dt, !!player.carrying);
   updateBossWorld(dt);
