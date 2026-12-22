@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=10';
-import { createMusic } from './music.js?v=10';
+import { HINTS, decodeHint } from './hints.js?v=11';
+import { createMusic } from './music.js?v=11';
 
 // =====================================================================
 // 設定
@@ -1193,6 +1193,8 @@ const bgmIcon = () => { bgmBtn.textContent = music.muted ? '🔇' : '🎵'; };
 bgmIcon();
 bgmBtn.addEventListener('click', e => { e.stopPropagation(); initAudio(); music.setMuted(!music.muted); bgmIcon(); });
 $('bookClose').addEventListener('click', () => { $('bookModal').classList.add('hidden'); modalOpen = false; });
+$('bookX').addEventListener('click', () => $('bookClose').click());
+$('hmX').addEventListener('click', () => $('hmClose').onclick && $('hmClose').onclick());
 
 function confetti(n = 120) {
   const colors = ['#ff4d4d', '#ffd54a', '#4dff88', '#4dc3ff', '#c04dff', '#ffffff'];
@@ -2324,6 +2326,7 @@ if (countAll() > 0 || save.train > 0) {
 // 最初から遊ぶ（確認つき）
 document.querySelectorAll('.resetBtn').forEach(b => b.addEventListener('click', () => $('resetModal').classList.remove('hidden')));
 $('resetNo').addEventListener('click', () => $('resetModal').classList.add('hidden'));
+$('resetX').addEventListener('click', () => $('resetModal').classList.add('hidden'));
 $('resetYes').addEventListener('click', () => {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* noop */ }
   location.replace(location.pathname);
