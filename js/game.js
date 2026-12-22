@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=25';
-import { createMusic } from './music.js?v=25';
+import { HINTS, decodeHint } from './hints.js?v=26';
+import { createMusic } from './music.js?v=26';
 
 // =====================================================================
 // 設定
@@ -1049,7 +1049,7 @@ function chaseOK(pp, maxZ) { return !hatching && player.invuln <= 0 && !inBase(p
 const reindeer = new Guard({
   model: makeReindeer(1.05, true, true, true), tagY: 2.9, catchR: 1.7, name: 'ブラック・トナカイ',
   bed: new THREE.Vector3(NEST.x, 0, NEST.z + 2), bedRotY: 0, zzzPos: new THREE.Vector3(NEST.x + 1.4, 3.0, NEST.z + 2.6),
-  wakeMsg: '😈 ブラック・トナカイが目をさました！ にげろ〜！',
+  wakeMsg: '😈 ブラック・トナカイが目を覚ました！ 逃げろ〜！',
   wakeTime: () => 0.3,
   chaseSpeed: () => chaseSpeedFor(player.carrying ? player.carrying.def : lastStolen),
   leashZ: () => 23.5, // 陣地の手前まで
@@ -1074,7 +1074,7 @@ const reindeer = new Guard({
 const santa = new Guard({
   model: makeSanta(), tagY: 3.0, catchR: 1.55, name: 'ブラック・サンタ',
   bed: SANTA_BED, bedRotY: 0, zzzPos: new THREE.Vector3(SANTA_BED.x + 1.3, 2.6, SANTA_BED.z - 4.5),
-  wakeMsg: '😈 ブラック・サンタが目をさました！ にげろ〜！',
+  wakeMsg: '😈 ブラック・サンタが目を覚ました！ 逃げろ〜！',
   wakeTime: () => 0.3,
   chaseSpeed: () => chaseSpeedFor(EGG_DEFS[5]),
   leashZ: () => 23.5, // 陣地の手前まで
@@ -1173,7 +1173,7 @@ function toast(html, ms = 2600) {
 function playerSpeed() { return 16 + 2 * countAll() + (save.train | 0); }
 function updateHUD() {
   const n = countFive();
-  $('eggs').innerHTML = save.got[5] ? '🌈 ぜんぶクリア！' : divineMode() ? (save.boss === 2 ? '✨ ディバイン・プレゼントを手に入れよう！' : save.sword ? '⚔️ ブラック・サンタをたおせ！' : save.boss ? '📢 陣地の左の剣士に会いに行こう' : '✨ 奥のエリアへ行こう…！') : `🎁 ${n} / 5`;
+  $('eggs').innerHTML = save.got[5] ? '🌈 全部クリア！' : divineMode() ? (save.boss === 2 ? '✨ ディバイン・プレゼントを手に入れよう！' : save.sword ? '⚔️ ブラック・サンタを倒せ！' : save.boss ? '📢 陣地の左の剣士に会いに行こう' : '✨ 奥のエリアへ行こう…！') : `🎁 ${n} / 5`;
   const slow = player.carrying ? '<span class="slow">🐢 プレゼントが重い！</span>' : '';
   const sp = player.carrying ? Math.round(playerSpeed() * player.carrying.def.carry) : playerSpeed();
   $('speed').innerHTML = `⚡ Speed <span class="num">${sp}</span>${slow}`;
@@ -1203,7 +1203,7 @@ function showHint(idx, onClose, again = false) {
     $('hmLbl').textContent = '🎄 本物のメインプレゼントのありか';
   } else {
     $('hmTitle').textContent = def.petName;
-    $('hmLbl').textContent = `🗺️ 本物のプレゼントのありか（${idx + 1}こめ）`;
+    $('hmLbl').textContent = `🗺️ 本物のプレゼントのありか（${idx + 1}個目）`;
   }
   $('hmTitle').classList.add('name');
   $('hmText').textContent = decodeHint(HINTS[idx]);
@@ -1373,7 +1373,7 @@ function pickUp(egg) {
     music.play('victory', 0.2);
     swapReindeer(true);
     confetti(120); burst(egg.root.position.clone(), 0xffe066, 40, 10, 1.2, 1, 2);
-    toast('🌈 ディバイン・プレゼントを手に入れた！！<br><span style="font-size:22px">陣地に持ちかえって、開けよう！</span>', 4500);
+    toast('🌈 ディバイン・プレゼントを手に入れた！！<br><span style="font-size:22px">陣地に持ち帰って、開けよう！</span>', 4500);
     updateHUD();
     return;
   }
@@ -1381,7 +1381,7 @@ function pickUp(egg) {
   lastStolen = egg.def;
   const enemy = egg.def.divine ? '😈 ブラック・サンタ' : '😈 ブラック・トナカイ';
   const need = Math.ceil((maxCarrySpeed(egg.idx) - playerSpeed() * egg.def.carry) / egg.def.carry - 0.01);
-  const judge = need <= 0 ? '✅ きたえ方はバッチリ！ 全力でにげろ！' : `⚠️ きたえ方が足りないかも…（あと Speed +${need}）`;
+  const judge = need <= 0 ? '✅ 鍛え方はバッチリ！ 全力で逃げろ！' : `⚠️ 鍛え方が足りないかも…（あと Speed +${need}）`;
   toast(`${egg.def.name}のプレゼントを盗んだ！ ${enemy}が来るぞ！<br><span style="font-size:22px">${judge}</span>`, 2600);
   updateHUD();
 }
@@ -1431,7 +1431,7 @@ function finishHatch() {
       sfx.up();
       if (idx === 5) {
         confetti(200);
-        toast(`🎄 メリークリスマス、${PLAYER_NAME}！ 🎄<br><span style="font-size:22px">メインのプレゼントをさがしに行こう！</span>`, 6000);
+        toast(`🎄 メリークリスマス、${PLAYER_NAME}！ 🎄<br><span style="font-size:22px">メインのプレゼントを探しに行こう！</span>`, 6000);
       } else if (countFive() === 5) {
         spawnDivine();
       } else {
@@ -1579,7 +1579,7 @@ function notify(title, html, ms = 9000) {
 
 // --- 空の色 ---
 const SKY_DAY = new THREE.Color(0x9fd3ff), SKY_DARK = new THREE.Color(0x3d0a2a), SKY_RUIN = new THREE.Color(0x2e2228);
-let ruinK = 0; // 0：ふつう 〜 1：ブラック・サンタにあらされたフィールド
+let ruinK = 0; // 0：ふつう 〜 1：ブラック・サンタに荒らされたフィールド
 let skyK = 0;
 function setSky(k) {
   skyK = k;
@@ -1833,10 +1833,10 @@ async function startBoss() {
   faceTo(santa.model.g, pp);
   camShot(V3(santa.pos.x + 3.5, 3.6, santa.pos.z + 6.5), V3(santa.pos.x, 3, santa.pos.z));
   if (!save.sword) {
-    await say(BS, '……だれだ。オレの眠りをじゃまするのは。', EVIL);
+    await say(BS, '……誰だ。オレの眠りを邪魔するのは。', EVIL);
     await say(BS, 'オレのプレゼントは、誰にも渡さない！！', { ...EVIL, shake: true });
   } else {
-    await say(BS, 'またおまえか……ん！？ その剣は……まさか、聖剣ホーリー・ノエル！？', EVIL);
+    await say(BS, 'またお前か……ん！？ その剣は……まさか、聖剣ホーリー・ノエル！？', EVIL);
     if (save.f2) { // 第二形態から再開
       await say(BS, 'また来たか……！ 今度こそ終わりだ。来い、ブラック・トナカイ！！', { ...EVIL, shake: true });
       gateBarrier.visible = true;
@@ -1856,7 +1856,7 @@ async function startBoss() {
   gateBarrier.visible = true;
   updateBossHUD();
   setCine(false);
-  toast(boss.phase === 1 ? '😈 ブラック・サンタが攻撃してきた！' : '⚔️ ボス戦！ 画面をタップで攻撃！<br><span style="font-size:22px">赤い輪からにげて、スキをねらえ！</span>', 2800);
+  toast(boss.phase === 1 ? '😈 ブラック・サンタが攻撃してきた！' : '⚔️ ボス戦！ 画面をタップで攻撃！<br><span style="font-size:22px">赤い輪から逃げて、スキを狙え！</span>', 2800);
 }
 
 function updateBoss(dt) {
@@ -1948,7 +1948,7 @@ function hitBoss() {
 }
 
 // =====================================================================
-// 第二形態：ブラック・トナカイ参戦 ＆ 闇のプレゼント（盗んで光の輪まで運ぶとバリアがこわれる）
+// 第二形態：ブラック・トナカイ参戦 ＆ 闇のプレゼント（盗んで光の輪まで運ぶとバリアが壊れる）
 // =====================================================================
 const F2_HP = 6;
 const DP_POS = V3(-17, 0, -63);   // 闇のプレゼントの台
@@ -2047,7 +2047,7 @@ async function form2Intro() {
   await wait(0.4);
   sfx.charge(0.8);
   f2dp.visible = true; burst(V3(DP_POS.x, 1.7, DP_POS.z), 0xb000ff, 30, 8, 1.2, 0.8, 1); shake = 0.3;
-  await say(BS, 'これは「闇のプレゼント」。こいつがあるかぎり、オレのバリアはやぶれない！', EVIL);
+  await say(BS, 'これは「闇のプレゼント」。こいつがある限り、オレのバリアは破れない！', EVIL);
   // バリア
   camShot(V3(b.x + 5, 4, b.z + 7), V3(b.x, 2.4, b.z));
   f2shield.position.set(b.x, 1.8, b.z); f2shield.visible = true; sfx.zap();
@@ -2056,8 +2056,8 @@ async function form2Intro() {
   // 光の輪
   camShot(V3(PURE_POS.x - 5, 5, PURE_POS.z + 6), V3(PURE_POS.x, 1.5, PURE_POS.z));
   await wait(0.4);
-  await say(CROW_N, `${PLAYER_NAME}、聞こえるか！ まずは剣でトナカイをふっとばせ！ そのスキに、闇のプレゼントを盗むんだ！`, CROW);
-  await say(CROW_N, 'そいつを「光の輪」まで運べば、バリアはこわれる！ 赤い矢印を追いかけろ！', CROW);
+  await say(CROW_N, `${PLAYER_NAME}、聞こえるか！ まずは剣でトナカイを吹っ飛ばせ！ そのスキに、闇のプレゼントを盗むんだ！`, CROW);
+  await say(CROW_N, 'そいつを「光の輪」まで運べば、バリアは壊れる！ 赤い矢印を追いかけろ！', CROW);
   beginForm2();
 }
 function beginForm2() {
@@ -2067,7 +2067,7 @@ function beginForm2() {
   updateBossHUD();
   setCine(false);
   music.play('boss', 0.3);
-  toast('⚔️ トナカイを剣でふっとばして、<b>闇のプレゼント</b>を盗め！<br><span style="font-size:22px">✨ 光の輪まで運ぶと、バリアがこわれる！</span>', 4200);
+  toast('⚔️ トナカイを剣で吹っ飛ばして、<b>闇のプレゼント</b>を盗め！<br><span style="font-size:22px">✨ 光の輪まで運ぶと、バリアが壊れる！</span>', 4200);
 }
 function knockReindeer() {
   const r = f2rd.g.position, pp = player.g.position;
@@ -2076,7 +2076,7 @@ function knockReindeer() {
   f2.rdSt = 'stun'; f2.rdT = 4.5;
   sfx.hit(); shake = 0.35;
   burst(V3(r.x, 1.8, r.z), 0xffffff, 16, 9, 0.9, 0.5, 2);
-  popText('ふっとばした！', '#ffe066', V3(r.x, 4.4, r.z), 1.1);
+  popText('吹っ飛ばした！', '#ffe066', V3(r.x, 4.4, r.z), 1.1);
 }
 function f2Drop(msg) {
   f2.carry = false;
@@ -2107,13 +2107,13 @@ function updateForm2(dt) {
     f2dpBase.add(f2dp); f2dp.position.set(0, 1.65, 0); f2dp.scale.setScalar(1);
     sfx.holy(); blink('#fff3b0', 0.35);
     burst(V3(PURE_POS.x, 2, PURE_POS.z), 0xffe066, 40, 10, 1.4, 0.9, 1);
-    // バリアがこわれる
+    // バリアが壊れる
     const b = santa.pos;
     f2.shield = false; f2shield.visible = false;
     burst(V3(b.x, 2.5, b.z), 0xd080ff, 40, 12, 1.2, 0.8, 3); sfx.boom(); shake = 0.6;
     f2.dizzy = 6.5; boss.st = 'dizzy'; boss.t = 0; slamRing.visible = false;
     popText('BARRIER BREAK!', '#e1bfff', V3(b.x, 5.8, b.z), 1.3);
-    toast('💥 バリアがこわれた！<br>今だ、<b>タップで攻撃</b>！', 2600);
+    toast('💥 バリアが壊れた！<br>今だ、<b>タップで攻撃</b>！', 2600);
     f2.rdSt = 'return';
   }
   // --- トナカイ ---
@@ -2201,7 +2201,7 @@ async function defeat() {
   camShot(V3(pp.x + 4, 4, pp.z + 6), V3(pp.x, 1, pp.z));
   music.stop(0.4);
   await tween(0.6, k => { player.g.rotation.z = smooth(k) * Math.PI / 2; });
-  await say(BS, P1 ? 'フハハハハ！ 攻撃の手段もないくせに、オレに勝てると思ったか！' : 'フン、まだまだだな！ 出なおしてこい！', EVIL);
+  await say(BS, P1 ? 'フハハハハ！ 攻撃の手段もないくせに、オレに勝てると思ったか！' : 'フン、まだまだだな！ 出直してこい！', EVIL);
   await fade('#000', 1, 0.8);
   player.g.rotation.set(0, Math.PI, 0);
   pp.copy(SPAWN); player.invuln = 0; player.g.visible = true;
@@ -2217,13 +2217,13 @@ async function defeat() {
   await fade('#000', 0, 0.8);
   if (firstLoss) {
     updateHUD();
-    toast(`${PLAYER_NAME}はやられてしまった……<br><span style="font-size:22px">クリスマスタウンが、あらされてしまった……</span>`, 2600);
+    toast(`${PLAYER_NAME}はやられてしまった……<br><span style="font-size:22px">クリスマスタウンが、荒らされてしまった……</span>`, 2600);
     await wait(2.4);
-    notify('📢 うわさ', `街の噂だ。<b>${CROW_N}</b> が<br>クリスマスタウンに戻ってきたぞ……！`);
+    notify('📢 噂', `街の噂だ。<b>${CROW_N}</b> が<br>クリスマスタウンに戻ってきたぞ……！`);
     crowAppear();
   } else if (!save.sword) toast('📢 陣地の左にいる剣士クロウに話しかけよう！', 3000);
-  else if (F2 || save.f2) toast('💪 もう一度いどもう！<br><span style="font-size:22px">次は<b>第二形態</b>から始まるよ！</span>', 3200);
-  else toast('💪 もう一度いどもう！<br><span style="font-size:22px">赤い輪からにげて、攻撃のあとのスキをねらえ！</span>', 3200);
+  else if (F2 || save.f2) toast('💪 もう一度挑もう！<br><span style="font-size:22px">次は<b>第二形態</b>から始まるよ！</span>', 3200);
+  else toast('💪 もう一度挑もう！<br><span style="font-size:22px">赤い輪から逃げて、攻撃の後のスキを狙え！</span>', 3200);
 }
 function crowAppear() {
   crow.g.visible = true;
@@ -2242,8 +2242,8 @@ function talkCam(npc) {
 // クリア後のサンタのお祝い
 async function talkSanta() {
   talkCam(goodSanta.g);
-  await say(SANTA_N, `メリークリスマス、${PLAYER_NAME}！ 君のおかげで、クリスマスタウンに笑顔がもどったよ。`, HOLY);
-  await say(SANTA_N, 'ブラック・サンタも、いまは静かに眠っている。目がさめたら、少しはやさしくなっているといいねぇ。', HOLY);
+  await say(SANTA_N, `メリークリスマス、${PLAYER_NAME}！ 君のおかげで、クリスマスタウンに笑顔が戻ったよ。`, HOLY);
+  await say(SANTA_N, 'ブラック・サンタも、今は静かに眠っている。目が覚めたら、少しは優しくなっているといいねぇ。', HOLY);
   await say(SANTA_N, '本物のプレゼントは、もう見つけたかな？ 最高のクリスマスを！ ホッホッホー！', HOLY);
   confetti(60); sfx.hatch();
   setCine(false);
@@ -2251,8 +2251,8 @@ async function talkSanta() {
 async function talkCrow() {
   const { pp, cp } = talkCam(crow.g);
   if (save.got[5]) { // クリア後のお祝い
-    await say(CROW_N, '……フッ。やったじゃないか、けい。まさか本当に、あのブラック・サンタをたおすとはな。', CROW);
-    await say(CROW_N, '聖剣ホーリー・ノエルも、おまえに使われてよろこんでいるだろうよ。', CROW);
+    await say(CROW_N, '……フッ。やったじゃないか、けい。まさか本当に、あのブラック・サンタを倒すとはな。', CROW);
+    await say(CROW_N, '聖剣ホーリー・ノエルも、お前に使われて喜んでいるだろうよ。', CROW);
     await say(CROW_N, 'オレはまた、さすらいの旅に出る。……メリークリスマス、小さな勇者。', CROW);
     confetti(40);
     setCine(false);
@@ -2260,7 +2260,7 @@ async function talkCrow() {
   }
   if (!save.sword) {
     await say(CROW_N, '……ほう。ブラック・サンタにやられたようだな、小さな勇者よ。', CROW);
-    await say(CROW_N, 'あいつはプレゼントをひとりじめしたくて、闇に心を食われちまったのさ。', CROW);
+    await say(CROW_N, 'あいつはプレゼントを独り占めしたくて、闇に心を食われちまったのさ。', CROW);
     await say(CROW_N, '素手じゃあ、あいつには勝てない。……こいつを持っていけ。', CROW);
     const sw = makeHolySword(); scene.add(sw);
     const from = V3(cp.x, 2.2, cp.z), to = V3(pp.x, 3.2, pp.z);
@@ -2279,11 +2279,11 @@ async function talkCrow() {
     toast('⚔️ 聖剣 <b>ホーリー・ノエル</b> を手に入れた！', 3000);
     await wait(1.4);
     await say(CROW_N, '聖剣ホーリー・ノエル。画面をタップすれば、それで斬れる。', CROW);
-    await say(CROW_N, 'あいつの攻撃のあとはスキだらけだ。4発叩きこめ。……行け、けい！', CROW);
+    await say(CROW_N, 'あいつの攻撃の後はスキだらけだ。4発叩きこめ。……行け、けい！', CROW);
     setCine(false); updateHUD();
     toast('⚔️ 画面をタップで攻撃！<br><span style="font-size:22px">（パソコンはクリックか Fキー）</span>', 3600);
   } else {
-    await say(CROW_N, '赤い輪が出たら、すぐに離れろ。攻撃のあとのスキをねらえ。……行け、けい！', CROW);
+    await say(CROW_N, '赤い輪が出たら、すぐに離れろ。攻撃の後のスキを狙え。……行け、けい！', CROW);
     setCine(false);
   }
 }
@@ -2661,9 +2661,9 @@ async function finale() {
   await wait(0.3);
   await fade('#ffffff', 0, 1.4);
   await say(SANTA_N, 'ふぅ……。これでブラック・サンタも、しばらくは静かに眠るだろう。', HOLY);
-  await say(SANTA_N, '見てごらん。あらされたクリスマスタウンも、すっかり元どおりだ。', HOLY);
-  await say(SANTA_N, `${PLAYER_NAME}、こわかったね。さいごまで、よくがんばった！`, HOLY);
-  await say(SANTA_N, 'ディバイン・プレゼントは、すぐそこだ。さあ、君自身の手でつかみとりなさい！', HOLY);
+  await say(SANTA_N, '見てごらん。荒らされたクリスマスタウンも、すっかり元どおりだ。', HOLY);
+  await say(SANTA_N, `${PLAYER_NAME}、怖かったね。最後まで、よくがんばった！`, HOLY);
+  await say(SANTA_N, 'ディバイン・プレゼントは、すぐそこだ。さあ、君自身の手でつかみ取りなさい！', HOLY);
   // 8. ディバイン・プレゼントを取りに行けるようにする
   save.boss = 2; writeSave();
   const e = eggs[5];
@@ -2677,7 +2677,7 @@ async function finale() {
   gateBarrier.visible = false;
   setCine(false);
   updateHUD();
-  toast('✨ ディバイン・プレゼントの前で、長おし！', 3500);
+  toast('✨ ディバイン・プレゼントの前で、長押し！', 3500);
 }
 
 // セーブデータからの復元（ボス関係）
@@ -2755,11 +2755,11 @@ $('startBtn').addEventListener('click', () => {
   $('startScreen').classList.add('hidden');
   started = true;
   sfx.hatch();
-  if (save.got[5]) toast(`ぜんぶクリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">キャラクターに近づくと、ありかをもう一度見られるよ</span>`, 4000);
+  if (save.got[5]) toast(`全部クリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">キャラクターに近づくと、ありかをもう一度見られるよ</span>`, 4000);
   else if (divineMode() && save.boss === 2) toast('✨ 奥のエリアで、ディバイン・プレゼントを手に入れよう！', 3500);
-  else if (divineMode()) toast(save.sword ? '⚔️ 聖剣でブラック・サンタをたおそう！' : save.boss ? '📢 陣地の左にいる剣士クロウに話しかけよう！' : '✨ 奥のエリアへ行こう……！', 3000);
+  else if (divineMode()) toast(save.sword ? '⚔️ 聖剣でブラック・サンタを倒そう！' : save.boss ? '📢 陣地の左にいる剣士クロウに話しかけよう！' : '✨ 奥のエリアへ行こう……！', 3000);
   else if (countAll() === 0 && (save.train | 0) < trainCap()) toast('🏃 まずは<b>赤い矢印</b>のマシーンできたえよう！', 3500);
-  else toast('⬆️ 上のほうで<b>ブラック・トナカイ</b>がねているよ！<br>こっそりプレゼントを盗もう！', 3500);
+  else toast('⬆️ 上の方で<b>ブラック・トナカイ</b>が寝ているよ！<br>こっそりプレゼントを盗もう！', 3500);
 });
 
 // =====================================================================
@@ -2868,7 +2868,7 @@ function update(dt) {
       stealing = { egg: key, t: 0 };
       const dv = near && near.def.divine;
       $('promptIcon').textContent = dv ? '✨' : near ? '✋' : rankNear ? '⬆️' : petNear ? '🗺️' : '💬';
-      $('promptLabel').innerHTML = (dv ? '手に入れる' : near ? '盗む' : rankNear ? 'ランクアップ' : petNear ? 'ありかを見る' : '話しかける') + '<small>長おし（E）</small>';
+      $('promptLabel').innerHTML = (dv ? '手に入れる' : near ? '盗む' : rankNear ? 'ランクアップ' : petNear ? 'ありかを見る' : '話しかける') + '<small>長押し（E）</small>';
     }
     const need = near ? 0.8 : rankNear ? 0.4 : petNear ? 0.2 : 0.25;
     if (stealHeld) stealing.t += dt; else stealing.t = Math.max(0, stealing.t - dt * 2);
