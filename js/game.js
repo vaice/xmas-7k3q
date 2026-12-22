@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=26';
-import { createMusic } from './music.js?v=26';
+import { HINTS, decodeHint } from './hints.js?v=27';
+import { createMusic } from './music.js?v=27';
 
 // =====================================================================
 // 設定
@@ -2526,58 +2526,137 @@ async function finale() {
   shake = 1.4; sfx.boom();
   await say(BS, 'グハハハハハ！！ 見よ、この力ァ！！', { ...EVIL, shake: true });
   await say(BS, '消えろォ！！ ブラック・サンタ・キャノン！！！', { ...EVIL, shake: true });
-  // 4. キャノン → サンタのバリア
-  camShot(V3(7, 4.5, -40.8), V3(0, 5.5, -58));
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({ color: 0x07000d }));
-  const ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xb000ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  ballGlow.scale.setScalar(3.4); ball.add(ballGlow);
-  const from = V3(0, 7.6, -65.4);
-  ball.position.copy(from); ball.scale.setScalar(0.01); scene.add(ball);
-  sfx.charge(1.8);
-  await tween(1.8, k => {
-    ball.scale.setScalar(0.01 + smooth(k) * 2.1);
-    if (Math.random() < 0.6) { const a = Math.random() * 6.28; burst(V3(from.x + Math.cos(a) * 5, from.y + Math.sin(a) * 4, from.z + 2), 0x9c27ff, 1, 1, 1, 0.4, 0); }
-    shake = 0.2 + k * 0.3;
+  // 4. ブラック・サンタ・キャノン（チャージ → 発射 → 危機一髪でサンタのバリア）
+  const fx = new THREE.Group(); scene.add(fx);
+  const addSpr = (tex, color, sc) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(sc); fx.add(sp); return sp; };
+  const from = V3(0, 8.2, -64.6);
+  // 闇の弾：まっ黒な芯 ＋ うずまくリング ＋ 光
+  const ball = new THREE.Group(); ball.position.copy(from); ball.scale.setScalar(0.01); fx.add(ball);
+  ball.add(new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({ color: 0x05000a })));
+  const swirl = [0xb000ff, 0xff1744].map((c, i) => { const r = new THREE.Mesh(new THREE.TorusGeometry(1.35 + i * 0.25, 0.08, 8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); ball.add(r); return r; });
+  const bGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xb000ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); bGlow.scale.setScalar(4.2); ball.add(bGlow);
+  const bGlow2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff1744, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); bGlow2.scale.setScalar(6); ball.add(bGlow2);
+  // まわりから吸いこまれる闇の粒
+  const motes = Array.from({ length: 70 }, () => { const m = addSpr(sparkTex, Math.random() < 0.5 ? 0xb000ff : 0xff3060, 0.7); m.userData.t = Math.random(); m.userData.d = V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); return m; });
+  // いなずま（光の粒をギザギザにならべる）
+  const bolts = Array.from({ length: 7 }, () => Array.from({ length: 12 }, () => addSpr(sparkTex, 0xe0a0ff, 0.55)));
+  const zap = (bolt, a, c, jag) => bolt.forEach((sp, i) => { const t = i / (bolt.length - 1); sp.position.lerpVectors(a, c, t).add(V3((Math.random() - 0.5) * jag, (Math.random() - 0.5) * jag, (Math.random() - 0.5) * jag).multiplyScalar(Math.sin(t * Math.PI))); sp.visible = true; });
+  // 地面に広がる衝撃の輪
+  const rings = [];
+  const shock = (x, z, color, max = 14, life = 0.9) => { const r = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.set(x, 0.15, z); fx.add(r); rings.push({ r, t: 0, max, life }); };
+  const stepFx = dt => {
+    for (let i = rings.length - 1; i >= 0; i--) { const o = rings[i]; o.t += dt; const k = o.t / o.life; o.r.scale.setScalar(1 + k * o.max); o.r.material.opacity = 0.9 * (1 - k); if (k >= 1) { fx.remove(o.r); rings.splice(i, 1); } }
+    swirl[0].rotation.x += dt * 4; swirl[0].rotation.y += dt * 3; swirl[1].rotation.y -= dt * 5; swirl[1].rotation.z += dt * 2;
+    bGlow.material.rotation += dt * 2;
+  };
+  let lastT = 0; const dtOf = k => { const d = Math.max(0, k - lastT); lastT = k; return d; };
+  // --- チャージ ---
+  camShot(V3(-3.5, 1.2, -47), V3(0, 9, -64));
+  sfx.charge(3.4); sfx.grow();
+  lastT = 0;
+  await tween(3.4, k => {
+    const dt = dtOf(k) * 3.4;
+    stepFx(dt);
+    const sc = 0.01 + smooth(k) * 2.6 * (1 + Math.sin(k * 60) * 0.04);
+    ball.scale.setScalar(sc);
+    bGlow2.material.opacity = 0.5 + Math.random() * 0.4;
+    motes.forEach(m => { const u = m.userData; u.t -= dt * 0.9; if (u.t <= 0) u.t = 1; m.position.copy(from).addScaledVector(u.d, 2 + u.t * 14); m.material.opacity = 1 - u.t * 0.6; });
+    bolts.forEach((bl, j) => { if (Math.random() < 0.35) zap(bl, from, from.clone().add(V3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6)), 1.6); else if (Math.random() < 0.3) bl.forEach(sp => { sp.visible = false; }); });
+    if (Math.random() < dt * 1.6) shock(0, -66, 0xb000ff, 16, 1.0);
+    if (Math.random() < dt * 2.2) { fade('#ff0033', 0.22, 0.04).then(() => fade('#ff0033', 0, 0.18)); }
+    shake = 0.3 + k * 1.0;
+    if (k > 0.45 && k < 0.47) camShot(V3(pp.x + 2.2, 1.4, pp.z + 4.2), V3(0, 7.5, -64)); // ちっぽけなけいと、巨大な闇の弾
   });
+  await say(PLAYER_NAME, 'う……うわああっ……！！', { auto: 1100, shake: true });
+  // --- 発射 ---
   const dir = V3(b.x - pp.x, 0, b.z - pp.z).normalize();
   const domeC = pp.clone().addScaledVector(dir, 1.1);
   const DOME_R = 5.6;
-  const contact = domeC.clone().addScaledVector(dir, DOME_R + 1.9); contact.y = 2.8;
-  const midP = from.clone().lerp(contact, 0.55);
-  sfx.boom();
-  await tween(0.55, k => { ball.position.lerpVectors(from, midP, k); });
-  // サンタ登場
+  const contact = domeC.clone().addScaledVector(dir, DOME_R + 2.4); contact.y = 3.0;
+  const nearP = from.clone().lerp(contact, 0.86);
+  bolts.forEach(bl => bl.forEach(sp => { sp.visible = false; })); motes.forEach(m => { m.visible = false; });
+  sfx.boom(); sfx.slam(); shake = 1.6; shock(0, -66, 0xff1744, 20, 0.8);
+  camShot(V3(pp.x + 6, 3.5, pp.z + 3), V3((pp.x + from.x) / 2, 4, (pp.z + from.z) / 2));
+  lastT = 0;
+  await tween(0.75, k => {
+    const dt = dtOf(k) * 0.75; stepFx(dt);
+    ball.position.lerpVectors(from, nearP, k * k);
+    if (Math.random() < 0.9) burst(ball.position.clone(), Math.random() < 0.5 ? 0xb000ff : 0xff1744, 2, 3, 1.6, 0.5, 0); // 尾をひく
+    shake = 1.2;
+  });
+  // --- 時が止まったように、スローモーション ---
+  camShot(V3(pp.x - dir.x * 3.2 + 1.6, 2.0, pp.z - dir.z * 3.2), contact.clone(), true);
+  fade('#ffffff', 0.35, 0.05).then(() => fade('#ffffff', 0, 0.4));
+  lastT = 0;
+  await tween(1.1, k => { const dt = dtOf(k) * 1.1; stepFx(dt * 0.2); ball.position.lerpVectors(nearP, contact, k * 0.25); shake = 0.15; });
+  // --- サンタ登場（危機一髪！） ---
+  const flashBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 40, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
   goodSanta.g.visible = true;
   goodSanta.g.position.copy(pp).addScaledVector(dir, 1.8);
   goodSanta.g.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
   goodSanta.tag.visible = false;
-  blink('#ffffff', 0.4);
+  flashBeam.position.set(goodSanta.g.position.x, 20, goodSanta.g.position.z); fx.add(flashBeam);
+  blink('#ffffff', 0.5);
   sfx.holy();
   music.play('hero', 0.2);
-  burst(V3(goodSanta.g.position.x, 2, goodSanta.g.position.z), 0xfff3b0, 30, 9, 1.2, 0.8, 2);
+  burst(V3(goodSanta.g.position.x, 2, goodSanta.g.position.z), 0xfff3b0, 40, 10, 1.3, 0.9, 2);
+  shock(goodSanta.g.position.x, goodSanta.g.position.z, 0xffe066, 10, 0.7);
   const domeMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_R, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
-  const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(DOME_R + 0.02, 3), new THREE.MeshBasicMaterial({ color: 0xffd54a, wireframe: true, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
-  dome.add(wire); dome.position.copy(domeC); dome.position.y = 0; dome.scale.setScalar(0.01); scene.add(dome);
-  await tween(1.0, k => {
-    dome.scale.setScalar(Math.min(1, k * 3));
-    ball.position.lerpVectors(midP, contact, smooth(k));
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0xffd54a, wireframe: true, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
+  const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(DOME_R + 0.02, 3), wireMat);
+  dome.add(wire); dome.position.copy(domeC); dome.position.y = 0; dome.scale.setScalar(0.01); fx.add(dome);
+  const hitP = contact.clone();
+  lastT = 0;
+  await tween(0.45, k => {
+    const dt = dtOf(k) * 0.45; stepFx(dt);
+    dome.scale.setScalar(Math.min(1, k * 2.2));
+    flashBeam.material.opacity = 0.85 * (1 - k);
+    ball.position.lerpVectors(nearP.clone().lerp(contact, 0.25), hitP, smooth(k));
     goodSanta.armL.rotation.x = goodSanta.armR.rotation.x = -Math.PI * 0.55 * Math.min(1, k * 3);
   });
-  sfx.boom();
-  await tween(1.2, k => {
-    ball.position.copy(contact).add(V3((Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0));
-    domeMat.opacity = 0.3 + Math.random() * 0.3;
-    shake = 0.8;
-    if (Math.random() < 0.6) burst(contact.clone().addScaledVector(dir, -1.6), Math.random() < 0.5 ? 0xb000ff : 0xfff3b0, 3, 9, 1.0, 0.5, 2);
+  fx.remove(flashBeam);
+  // --- 激突：バリアがきしむ ---
+  sfx.boom(); sfx.slam(); shake = 1.4;
+  shock(hitP.x, hitP.z, 0xb000ff, 18, 0.8);
+  { // サンタ・バリア・闇の弾がならんで見える位置
+    const mid = goodSanta.g.position.clone().lerp(hitP, 0.5), perp = V3(-dir.z, 0, dir.x);
+    camShot(V3(mid.x + perp.x * 3.5 - dir.x * 9, 6.5, mid.z + perp.z * 3.5 - dir.z * 9), V3(mid.x, 2.4, mid.z)); // 柱にかくれない、けいの斜めうしろ上
+  }
+  const sp0 = goodSanta.g.position.clone();
+  const holdSay = say(SANTA_N, 'ぐっ……！！ ぬうううううんっ……！！', { ...HOLY, shake: true, auto: 2300 });
+  lastT = 0;
+  await tween(2.4, k => {
+    const dt = dtOf(k) * 2.4; stepFx(dt);
+    ball.position.copy(hitP).addScaledVector(dir, -Math.sin(k * Math.PI) * 0.6).add(V3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0));
+    goodSanta.g.position.copy(sp0).addScaledVector(dir, -Math.min(1, k * 2) * 0.7); // 押されて、じりじり下がる
+    domeMat.opacity = 0.25 + Math.random() * 0.45;
+    wireMat.color.setHex(Math.random() < 0.3 ? 0xff1744 : 0xffd54a); // ひび割れそうに赤く点滅
+    dome.scale.setScalar(1 + (Math.random() - 0.5) * 0.04);
+    bolts.forEach(bl => { if (Math.random() < 0.5) { const a2 = Math.random() * Math.PI; zap(bl, ball.position, V3(domeC.x + Math.cos(a2) * DOME_R * 0.9, Math.random() * 4, domeC.z + Math.sin(a2) * DOME_R * 0.9 * -dir.z), 1.2); } });
+    if (Math.random() < 0.7) burst(hitP.clone().addScaledVector(dir, -1.8), Math.random() < 0.5 ? 0xb000ff : 0xfff3b0, 3, 10, 1.0, 0.5, 2);
+    if (Math.random() < dt * 3) fade('#ff0033', 0.18, 0.04).then(() => fade('#ff0033', 0, 0.15));
+    shake = 0.8 + Math.random() * 0.5;
   });
-  scene.remove(ball);
-  burst(contact, 0xb000ff, 40, 14, 1.6, 0.9, 1);
-  burst(contact, 0xffffff, 20, 10, 1.2, 0.6, 1);
-  sfx.boom(); blink('#ffffff', 0.5); shake = 1.2;
-  await wait(0.6);
-  await tween(0.5, k => { dome.scale.setScalar(1 - k * 0.999); });
-  scene.remove(dome);
+  await holdSay;
+  // --- はね返して、空中で大爆発 ---
+  bolts.forEach(bl => bl.forEach(sp => { sp.visible = false; }));
+  wireMat.color.setHex(0xffffff); domeMat.opacity = 0.9;
+  sfx.holy();
+  const up = ball.position.clone(), upTo = up.clone().addScaledVector(dir, 10); upTo.y = 26;
+  lastT = 0;
+  await tween(0.6, k => { const dt = dtOf(k) * 0.6; stepFx(dt); ball.position.lerpVectors(up, upTo, smooth(k)); domeMat.opacity = 0.9 - k * 0.5; shake = 0.6; });
+  fx.remove(ball);
+  for (let i = 0; i < 4; i++) {
+    const ex = upTo.clone().add(V3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6));
+    burst(ex, i % 2 ? 0xb000ff : 0xff1744, 30, 16, 2.0, 1.0, 1);
+    burst(ex, 0xffffff, 16, 12, 1.4, 0.7, 1);
+  }
+  sfx.boom(); setTimeout(() => sfx.boom(), 180); blink('#ffffff', 0.7); shake = 1.6;
+  shock(domeC.x, domeC.z, 0xffe066, 24, 1.1);
+  lastT = 0;
+  await tween(0.9, k => { stepFx(dtOf(k) * 0.9); dome.scale.setScalar(1 - k * 0.999); });
+  scene.remove(fx);
   // 5. 台詞のかけあい
   const sp = goodSanta.g.position;
   camShot(V3(sp.x + dir.x * 6 + 1.5, 3.3, sp.z + dir.z * 6), V3(sp.x, 2.8, sp.z));
