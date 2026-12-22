@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=16';
-import { createMusic } from './music.js?v=16';
+import { HINTS, decodeHint } from './hints.js?v=17';
+import { createMusic } from './music.js?v=17';
 
 // =====================================================================
 // 設定
@@ -391,17 +391,36 @@ chevShape.moveTo(0, 0.6); chevShape.lineTo(0.7, 0); chevShape.lineTo(0.7, -0.4);
 const chevGeo = new THREE.ShapeGeometry(chevShape); chevGeo.rotateX(-Math.PI / 2);
 const chevMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.9, depthWrite: false });
 const chevrons = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(chevGeo, chevMat); m.scale.setScalar(1.4); m.visible = false; scene.add(m); return m; });
-function updateGuide(dt, pp) {
+// 赤い矢印の行き先（なければ null）。y は空中の矢印の高さ
+const G_TM = { x: TM.x, z: TM.z + 0.6, y: 3.6 }, G_GATE = { x: 0, z: WALL_Z - 3, y: 5 }, G_DIVINE = { x: 0, z: -64, y: 5.2 }, G_SANTA = { x: 0, z: -47, y: 4 };
+function guideTarget(pp) {
+  if (boss.active) {
+    if (boss.phase !== 3) return null;
+    if (f2.carry) return { x: PURE_POS.x, z: PURE_POS.z, y: 4.6 };
+    if (f2.shield && f2dp.visible) return { x: DP_POS.x, z: DP_POS.z, y: 4.4 };
+    return null;
+  }
   // ランクアップできるとき ＋ いちばん最初（まだ何も盗んでいなくて、きたえきっていないとき）
-  const firstTrain = countAll() === 0 && (save.train | 0) < trainCap();
-  const show = started && !cine && !boss.active && !hatching && !modalOpen && (canRankUp() || firstTrain);
+  // ランクアップできるとき・トレーニングがMAXになっていないとき
+  if (!save.got[5] && (canRankUp() || (save.train | 0) < trainCap())) return player.carrying ? 'hide' : G_TM;
+  if (!divineMode() || save.got[5]) return null;
+  if (player.carrying) return player.carrying.def.divine ? { x: SPAWN.x, z: SPAWN.z, y: 3 } : null;
+  if (save.boss === 1 && !save.sword) return { x: crow.g.position.x, z: crow.g.position.z, y: 4.8 };
+  if (pp.z > WALL_Z - 1) return G_GATE; // まずは聖なるエリアへ
+  return save.boss === 2 ? G_DIVINE : G_SANTA;
+}
+function updateGuide(dt, pp) {
+  let tg = started && !cine && !hatching && !modalOpen ? guideTarget(pp) : null;
+  const hideChev = tg === 'hide';
+  if (hideChev) tg = G_TM;
+  const show = !!tg;
   tmArrow.visible = show;
   treadmill.upSign.visible = canRankUp();
   treadmill.maxSign.visible = !canRankUp() && (save.train | 0) >= trainCap();
   if (treadmill.maxSign.visible) treadmill.maxSign.position.y = 2.3 + Math.sin(clockT * 4) * 0.12;
-  if (show) { tmArrow.position.y = 3.6 + Math.abs(Math.sin(clockT * 3)) * 1.0; tmArrow.rotation.y += dt * 2; }
-  const dx = TM.x - pp.x, dz = TM.z - pp.z, d = Math.hypot(dx, dz);
-  const path = show && !player.carrying && d > 4.5;
+  if (show) { tmArrow.position.set(tg.x, tg.y + Math.abs(Math.sin(clockT * 3)) * 1.0, tg.z); tmArrow.rotation.y += dt * 2; }
+  const dx = (tg ? tg.x : 0) - pp.x, dz = (tg ? tg.z : 0) - pp.z, d = Math.hypot(dx, dz);
+  const path = show && !hideChev && d > 4.5;
   const ux = dx / (d || 1), uz = dz / (d || 1), yaw = Math.atan2(-ux, -uz);
   const off = (clockT * 2.2) % 1.8;
   chevrons.forEach((c, i) => {
@@ -451,7 +470,7 @@ function rankUp() {
   confetti(50);
   const ft = textSprite('RANK UP!', { px: 72, height: 1.2, rainbow: true, bg: null });
   ft.position.set(TM.x, 4.5, TM.z - 1); scene.add(ft); floaters.push({ s: ft, t: 0 });
-  toast(`🏃 ランニングマシーンが<br><b>${lv.name}</b> になった！<br><span style="font-size:22px">1秒で +${lv.gain}、上限は +${lv.cap} まで</span>`, 3200);
+  toast(`⬆️ <b>${lv.name}</b> にランクアップ！`, 2200);
 }
 function floatText(text, color) {
   const s = textSprite(text, { px: 64, height: 0.9, color, bg: null });
@@ -1337,7 +1356,7 @@ function caught(by) {
   player.invuln = 2.0;
   guards.forEach(g => g.goHome());
   const who = by === santa ? '😈 ブラック・サンタ「ホッホッホー！つかまえたぞ〜！」' : '😈 ブラック・トナカイにつかまった！';
-  const train = save.train < trainCap() || canRankUp() ? '<br><span style="font-size:22px">🏃 ランニングマシーンで最大まできたえよう！</span>' : '';
+  const train = save.train < trainCap() || canRankUp() ? '<br><span style="font-size:22px">🏃 マシーンできたえよう！</span>' : '';
   toast(who + train, 3200);
   updateHUD();
 }
@@ -1413,8 +1432,7 @@ function finishHatch() {
       } else if (countFive() === 5) {
         spawnDivine();
       } else {
-        const extra = canRankUp() ? '<br><span style="font-size:22px">🏃 ランニングマシーンがランクアップできるよ！</span>' : '';
-        toast(`⚡ Speed UP！ ${before} → ${playerSpeed()}<br><span style="font-size:22px">次はもっとレア！ ブラック・トナカイも速くなるぞ…！ のこり ${5 - countFive()} こ</span>${extra}`, 3800);
+        toast(`⚡ Speed UP！ ${before} → ${playerSpeed()}`, 2200);
       }
     });
   }, 900);
@@ -1898,6 +1916,10 @@ function attack() {
   if (!started || cine || modalOpen || hatching || !save.sword || player.carrying || f2.carry || player.atkCd > 0) return;
   player.swing = 0.28; player.atkCd = 0.36;
   sfx.swing();
+  if (boss.active && boss.phase === 3 && f2rd.g.parent && f2.rdSt !== 'stun') {
+    const dr = distXZ(f2rd.g.position, player.g.position);
+    if (dr < 4.8 && dr <= distXZ(santa.pos, player.g.position)) { faceTo(player.g, f2rd.g.position); knockReindeer(); return; }
+  }
   if (boss.active && boss.phase >= 2) {
     const d = distXZ(santa.pos, player.g.position);
     if (d < 4.8) {
@@ -1930,8 +1952,8 @@ const DP_POS = V3(-17, 0, -63);   // 闇のプレゼントの台
 const PURE_POS = V3(17, 0, -45);  // 光の輪
 const RD_SPOT = V3(-13.2, 0, -59.5); // トナカイの見張り場所
 const RD_N = 'ブラック・トナカイ';
-const f2 = { shield: true, carry: false, steal: 0, dizzy: 0, rdSt: 'sleep', rdT: 0, built: false };
-let f2rd, f2rdTag, f2zzz, f2alert, f2dpBase, f2dp, f2pure, f2shield, f2stars;
+const f2 = { shield: true, carry: false, steal: 0, dizzy: 0, rdSt: 'guard', rdT: 0, ang: 0, kv: null, built: false };
+let f2rd, f2rdTag, f2zzz, f2alert, f2dpBase, f2dp, f2pure, f2shield, f2stars, f2stars2;
 function ensureF2() {
   if (f2.built) return;
   f2.built = true;
@@ -1967,18 +1989,20 @@ function ensureF2() {
   const sw = new THREE.Mesh(new THREE.IcosahedronGeometry(3.02, 2), new THREE.MeshBasicMaterial({ color: 0xd080ff, wireframe: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
   f2shield.add(sw); scene.add(f2shield);
   f2stars = textSprite('💫 ふらふら', { px: 56, height: 0.9, color: '#ffe066', bg: null }); scene.add(f2stars);
+  f2stars2 = textSprite('💫 ピヨピヨ', { px: 56, height: 0.8, color: '#ffe066', bg: null }); f2stars2.visible = false; scene.add(f2stars2);
   cleanupF2();
 }
 function cleanupF2() {
   if (!f2.built) return;
   f2.carry = false; f2.steal = 0; f2.dizzy = 0;
   if (f2dp.parent !== f2dpBase) { f2dpBase.add(f2dp); f2dp.position.set(0, 1.65, 0); f2dp.scale.setScalar(1); }
-  for (const o of [f2rd.g, f2dpBase, f2pure, f2shield, f2stars]) o.visible = false;
+  for (const o of [f2rd.g, f2dpBase, f2pure, f2shield, f2stars, f2stars2]) o.visible = false;
+  f2rd.g.rotation.z = 0;
   $('steal').style.display = 'none';
 }
 function f2ResetRound() {
   f2.shield = true; f2.carry = false; f2.steal = 0; f2.dizzy = 0;
-  f2.rdSt = 'sleep'; f2.rdT = 3.5;
+  f2.rdSt = 'guard'; f2.rdT = 0; f2rd.g.visible = true;
   if (f2dp.parent !== f2dpBase) { f2dpBase.add(f2dp); f2dp.position.set(0, 1.65, 0); f2dp.scale.setScalar(1); }
   f2dp.visible = true; f2shield.visible = true; f2stars.visible = false;
 }
@@ -2029,8 +2053,8 @@ async function form2Intro() {
   // 光の輪
   camShot(V3(PURE_POS.x - 5, 5, PURE_POS.z + 6), V3(PURE_POS.x, 1.5, PURE_POS.z));
   await wait(0.4);
-  await say(CROW_N, `${PLAYER_NAME}、聞こえるか！ トナカイがねているスキに、闇のプレゼントを盗め！`, CROW);
-  await say(CROW_N, 'そいつを「光の輪」まで運べば、バリアはこわれる！ トナカイに追いつかれるなよ！', CROW);
+  await say(CROW_N, `${PLAYER_NAME}、聞こえるか！ まずは剣でトナカイをふっとばせ！ そのスキに、闇のプレゼントを盗むんだ！`, CROW);
+  await say(CROW_N, 'そいつを「光の輪」まで運べば、バリアはこわれる！ 赤い矢印を追いかけろ！', CROW);
   beginForm2();
 }
 function beginForm2() {
@@ -2040,7 +2064,16 @@ function beginForm2() {
   updateBossHUD();
   setCine(false);
   music.play('boss', 0.3);
-  toast('🦌 トナカイがねているスキに、<b>闇のプレゼント</b>を盗め！<br><span style="font-size:22px">✨ 光の輪まで運ぶと、バリアがこわれる！</span>', 4200);
+  toast('⚔️ トナカイを剣でふっとばして、<b>闇のプレゼント</b>を盗め！<br><span style="font-size:22px">✨ 光の輪まで運ぶと、バリアがこわれる！</span>', 4200);
+}
+function knockReindeer() {
+  const r = f2rd.g.position, pp = player.g.position;
+  const dx = r.x - pp.x, dz = r.z - pp.z, dl = Math.hypot(dx, dz) || 1;
+  f2.kv = { x: dx / dl * 22, z: dz / dl * 22 };
+  f2.rdSt = 'stun'; f2.rdT = 4.5;
+  sfx.hit(); shake = 0.35;
+  burst(V3(r.x, 1.8, r.z), 0xffffff, 16, 9, 0.9, 0.5, 2);
+  popText('ふっとばした！', '#ffe066', V3(r.x, 4.4, r.z), 1.1);
 }
 function f2Drop(msg) {
   f2.carry = false;
@@ -2062,7 +2095,7 @@ function updateForm2(dt) {
       player.g.add(f2dp); f2dp.position.set(0, 3.4, 0); f2dp.scale.setScalar(0.6);
       sfx.steal();
       toast('🎁 盗んだ！ <b>✨光の輪</b>まで運べ！', 2600);
-      if (f2.rdSt !== 'charge' && f2.rdSt !== 'wake') { f2.rdSt = 'wake'; f2.rdT = 0.8; sfx.alert(); }
+      if (f2.rdSt === 'guard' || f2.rdSt === 'return') { f2.rdSt = 'wake'; f2.rdT = 0.8; sfx.alert(); }
     }
   } else if (f2.steal > 0) { f2.steal = 0; $('steal').style.display = 'none'; }
   // --- 光の輪に運んだ ---
@@ -2083,9 +2116,8 @@ function updateForm2(dt) {
   // --- トナカイ ---
   let moving = false;
   f2alert.visible = f2.rdSt === 'charge' || f2.rdSt === 'wake';
-  f2zzz.visible = f2.rdSt === 'sleep';
-  f2rd.body.position.y = f2.rdSt === 'sleep' ? -0.6 : 0;
-  const spot = () => { f2rd.g.rotation.y += Math.atan2(Math.sin(0.5 - f2rd.g.rotation.y), Math.cos(0.5 - f2rd.g.rotation.y)) * Math.min(1, dt * 5); };
+  f2zzz.visible = false;
+  const orbitP = () => V3(DP_POS.x + Math.cos(f2.ang) * 3.4, 0, DP_POS.z + Math.sin(f2.ang) * 3.4);
   const moveR = (t, sp) => {
     const dx = t.x - r.x, dz = t.z - r.z, dl = Math.hypot(dx, dz);
     if (dl < 0.1) return dl;
@@ -2097,15 +2129,20 @@ function updateForm2(dt) {
   };
   f2.rdT -= dt;
   switch (f2.rdSt) {
-    case 'sleep':
-      spot();
-      if (f2.carry) { f2.rdSt = 'wake'; f2.rdT = 0.8; sfx.alert(); }
-      else if (f2.rdT <= 0) { f2.rdSt = 'look'; f2.rdT = 3.0; sfx.wobble(); }
+    case 'guard': // 闇のプレゼントのまわりを見回りする
+      f2.ang += dt * 0.7;
+      moveR(orbitP(), 6);
+      if (f2.carry || f2.steal > 0 || d < 7.5 || distXZ(pp, DP_POS) < 4.5) { f2.rdSt = 'wake'; f2.rdT = f2.carry ? 0.8 : 0.5; sfx.alert(); }
       break;
-    case 'look': {
-      f2rd.g.rotation.y = 0.5 + Math.sin(boss.t * 2.2) * 1.0;
-      if (f2.carry || f2.steal > 0 || d < 8.5) { f2.rdSt = 'wake'; f2.rdT = 0.5; sfx.alert(); }
-      else if (f2.rdT <= 0) { f2.rdSt = 'sleep'; f2.rdT = 4.5; }
+    case 'stun': { // 剣でふっとばされて、ピカピカ点滅中
+      if (f2.kv) { r.x += f2.kv.x * dt; r.z += f2.kv.z * dt; f2.kv.x *= Math.pow(0.02, dt); f2.kv.z *= Math.pow(0.02, dt); collide(r, 0.9); r.z = Math.min(r.z, -40.5); }
+      f2rd.g.rotation.z = Math.sin(boss.t * 18) * 0.2;
+      f2rd.g.visible = Math.floor(boss.t * 10) % 2 === 0;
+      f2stars2.visible = true; f2stars2.position.set(r.x, 3.6 + Math.sin(boss.t * 6) * 0.15, r.z);
+      if (f2.rdT <= 0) {
+        f2rd.g.visible = true; f2rd.g.rotation.z = 0; f2stars2.visible = false; f2.kv = null;
+        if (f2.carry) { f2.rdSt = 'wake'; f2.rdT = 0.6; sfx.alert(); } else f2.rdSt = 'return';
+      }
       break;
     }
     case 'wake': { // 「！」と気づいてから、走り出すまでのすこしの間
@@ -2126,7 +2163,8 @@ function updateForm2(dt) {
       break;
     }
     case 'return':
-      if (moveR(RD_SPOT, 9) < 0.2) { f2.rdSt = 'sleep'; f2.rdT = 4.0; }
+      if (f2.carry) { f2.rdSt = 'wake'; f2.rdT = 0.6; break; }
+      if (moveR(orbitP(), 10) < 0.6) f2.rdSt = 'guard';
       break;
   }
   animateQuad(f2rd, moving, 16, dt);
@@ -2189,13 +2227,34 @@ function crowAppear() {
   burst(V3(crow.g.position.x, 1.5, crow.g.position.z), 0xffffff, 26, 6, 1.2, 0.8, 2);
 }
 
-async function talkCrow() {
+function talkCam(npc) {
   setCine(true);
-  const pp = player.g.position, cp = crow.g.position;
-  faceTo(crow.g, pp); faceTo(player.g, cp);
+  const pp = player.g.position, cp = npc.position;
+  faceTo(npc, pp); faceTo(player.g, cp);
   const mid = pp.clone().add(cp).multiplyScalar(0.5);
   const dx = cp.x - pp.x, dz = cp.z - pp.z, dl = Math.hypot(dx, dz) || 1;
   camShot(V3(mid.x - dz / dl * 7, 3.2, mid.z + dx / dl * 7), V3(mid.x, 2.2, mid.z));
+  return { pp, cp };
+}
+// クリア後のサンタのお祝い
+async function talkSanta() {
+  talkCam(goodSanta.g);
+  await say(SANTA_N, `メリークリスマス、${PLAYER_NAME}！ 君のおかげで、クリスマスタウンに笑顔がもどったよ。`, HOLY);
+  await say(SANTA_N, 'ブラック・サンタも、いまは静かに眠っている。目がさめたら、少しはやさしくなっているといいねぇ。', HOLY);
+  await say(SANTA_N, '本物のプレゼントは、もう見つけたかな？ 最高のクリスマスを！ ホッホッホー！', HOLY);
+  confetti(60); sfx.hatch();
+  setCine(false);
+}
+async function talkCrow() {
+  const { pp, cp } = talkCam(crow.g);
+  if (save.got[5]) { // クリア後のお祝い
+    await say(CROW_N, '……フッ。やったじゃないか、けい。まさか本当に、あのブラック・サンタをたおすとはな。', CROW);
+    await say(CROW_N, '聖剣ホーリー・ノエルも、おまえに使われてよろこんでいるだろうよ。', CROW);
+    await say(CROW_N, 'オレはまた、さすらいの旅に出る。……メリークリスマス、小さな勇者。', CROW);
+    confetti(40);
+    setCine(false);
+    return;
+  }
   if (!save.sword) {
     await say(CROW_N, '……ほう。ブラック・サンタにやられたようだな、小さな勇者よ。', CROW);
     await say(CROW_N, 'あいつはプレゼントをひとりじめしたくて、闇に心を食われちまったのさ。', CROW);
@@ -2696,7 +2755,7 @@ $('startBtn').addEventListener('click', () => {
   if (save.got[5]) toast(`ぜんぶクリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">キャラクターに近づくと、ありかをもう一度見られるよ</span>`, 4000);
   else if (divineMode() && save.boss === 2) toast('✨ 奥のエリアで、ディバイン・プレゼントを手に入れよう！', 3500);
   else if (divineMode()) toast(save.sword ? '⚔️ 聖剣でブラック・サンタをたおそう！' : save.boss ? '📢 陣地の左にいる剣士クロウに話しかけよう！' : '✨ 奥のエリアへ行こう……！', 3000);
-  else if (countAll() === 0 && (save.train | 0) < trainCap()) toast('🏃 まずは<b>赤い矢印</b>のランニングマシーンで<br>スピードをきたえよう！', 4000);
+  else if (countAll() === 0 && (save.train | 0) < trainCap()) toast('🏃 まずは<b>赤い矢印</b>のマシーンできたえよう！', 3500);
   else toast('⬆️ 上のほうで<b>ブラック・トナカイ</b>がねているよ！<br>こっそりプレゼントを盗もう！', 3500);
 });
 
@@ -2768,9 +2827,8 @@ function update(dt) {
         }
       } else if (tmNotice !== 'cap') {
         tmNotice = 'cap';
-        if (canRankUp()) toast('⬆️ ランクアップすると、もっときたえられるよ！', 2600);
-        else if (save.tmRank < TM_LEVELS.length - 1) toast('🏃 このランクではここまで！<br><span style="font-size:22px">プレゼントをぬすむとランクアップできるよ</span>', 3000);
-        else toast('⚡ トレーニングはMAX！ もうじゅうぶん速いぞ！', 2500);
+        if (canRankUp()) toast('✅ MAX！ ⬆️ ランクアップしよう！', 2200);
+        else toast(save.tmRank < TM_LEVELS.length - 1 ? '✅ トレーニング MAX！' : '🌈 トレーニング MAX！', 2000);
       }
     }
   } else { trainT = 0; if (!onTM) tmNotice = null; }
@@ -2793,14 +2851,15 @@ function update(dt) {
   }
   const rankNear = !near && canAct && canRankUp() && distXZ(pp, TM) < 4.5;
   const crowNear = !near && !rankNear && canAct && crow.g.visible && distXZ(pp, crow.g.position) < 4.2;
+  const santaNear = !near && !rankNear && !crowNear && canAct && save.got[5] && goodSanta.g.visible && distXZ(pp, goodSanta.g.position) < 4.2;
   // 出てきたキャラクターに重なると、プレゼントのありかをもう一度見られる
   let petNear = null;
-  if (!near && !rankNear && !crowNear && canAct) {
+  if (!near && !rankNear && !crowNear && !santaNear && canAct) {
     let best = 2.0;
     for (const p of pets) { const d = distXZ(pp, p.g.position); if (d < best) { best = d; petNear = p; } }
   }
-  if (near || rankNear || crowNear || petNear) {
-    const key = near || petNear || (rankNear ? 'rank' : 'crow');
+  if (near || rankNear || crowNear || santaNear || petNear) {
+    const key = near || petNear || (rankNear ? 'rank' : santaNear ? 'santa' : 'crow');
     if (!stealing || stealing.egg !== key) {
       stealing = { egg: key, t: 0 };
       const dv = near && near.def.divine;
@@ -2818,7 +2877,7 @@ function update(dt) {
     promptEl.style.setProperty('--p', Math.min(1, stealing.t / need));
     if (stealing.t >= need) {
       stealHeld = false; promptEl.classList.add('hidden'); stealing = null;
-      if (near) pickUp(near); else if (rankNear) rankUp(); else if (petNear) showHint(petNear.idx, null, true); else talkCrow();
+      if (near) pickUp(near); else if (rankNear) rankUp(); else if (petNear) showHint(petNear.idx, null, true); else if (santaNear) talkSanta(); else talkCrow();
     }
   } else {
     stealing = null;
@@ -2953,4 +3012,4 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // テスト用（ブラウザのコンソールから操作できるように）
-window.__game = { f2, f2obj: () => ({ rd: f2rd, dp: f2dp }), startForm2, pets, music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
+window.__game = { guide: () => tmArrow, talkSanta, f2, f2obj: () => ({ rd: f2rd, dp: f2dp }), startForm2, pets, music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
