@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=15';
-import { createMusic } from './music.js?v=15';
+import { HINTS, decodeHint } from './hints.js?v=16';
+import { createMusic } from './music.js?v=16';
 
 // =====================================================================
 // 設定
@@ -1782,10 +1782,11 @@ function updateBossHUD() {
   const on = boss.active;
   $('bossHud').classList.toggle('hidden', !on);
   if (!on) return;
-  const inf = boss.phase === 1;
+  const inf = boss.phase === 1, max = boss.phase === 3 ? F2_HP : BOSS_HP;
   $('bossHud').classList.toggle('inf', inf);
-  $('bossFill').style.width = inf ? '100%' : (boss.hp / BOSS_HP * 100) + '%';
-  $('bossHpTxt').textContent = inf ? 'HP ？？？' : `HP ${boss.hp} / ${BOSS_HP}`;
+  $('bossName').firstChild.textContent = boss.phase === 3 ? '😈 ブラック・サンタ（第二形態）' : '😈 ブラック・サンタ';
+  $('bossFill').style.width = inf ? '100%' : (boss.hp / max * 100) + '%';
+  $('bossHpTxt').textContent = inf ? 'HP ？？？' : `HP ${boss.hp} / ${max}`;
   $('hearts').textContent = '❤️'.repeat(php) + '🖤'.repeat(P_HP - php);
 }
 function faceTo(obj, target) { obj.rotation.y = Math.atan2(target.x - obj.position.x, target.z - obj.position.z); }
@@ -1815,6 +1816,18 @@ async function startBoss() {
     await say(BS, 'オレのプレゼントは、誰にも渡さない！！', { ...EVIL, shake: true });
   } else {
     await say(BS, 'またおまえか……ん！？ その剣は……まさか、聖剣ホーリー・ノエル！？', EVIL);
+    if (save.f2) { // 第二形態から再開
+      await say(BS, 'また来たか……！ 今度こそ終わりだ。来い、ブラック・トナカイ！！', { ...EVIL, shake: true });
+      gateBarrier.visible = true;
+      f2SetupWorld();
+      f2rd.g.position.set(4, 0, -41);
+      camShot(V3(2, 6, -42), V3(-8, 1.5, -54));
+      sfx.alert();
+      const from = f2rd.g.position.clone();
+      await tween(1.2, k => { f2rd.g.position.lerpVectors(from, RD_SPOT, smooth(k)); animateQuad(f2rd, true, 16, 1 / 60); });
+      beginForm2();
+      return;
+    }
     await say(BS, 'フン、関係ない！ オレのプレゼントは、誰にも渡さない！！', { ...EVIL, shake: true });
   }
   boss.active = true; boss.phase = save.sword ? 2 : 1; boss.hp = BOSS_HP; boss.st = 'chase'; boss.t = 0; boss.inv = 0;
@@ -1835,13 +1848,13 @@ function updateBoss(dt) {
   let moving = false, armsUp = false;
   switch (boss.st) {
     case 'chase':
-      if (d > 2.4) { santa.moveTo(pp, P1 ? 62 : 30, dt); moving = true; }
+      if (d > 2.4) { santa.moveTo(pp, P1 ? 62 : boss.phase === 3 ? (f2.carry ? 24 : 34) : 30, dt); moving = true; }
       if (d < 3.0) { boss.st = 'windup'; boss.t = 0; slamRing.visible = true; sfx.charge(0.5); }
       break;
     case 'windup': {
       armsUp = true;
       faceTo(m.g, pp);
-      const need = P1 ? 0.35 : 0.85, k = Math.min(1, boss.t / need);
+      const need = P1 ? 0.35 : boss.phase === 3 ? 0.75 : 0.85, k = Math.min(1, boss.t / need);
       slamRing.position.set(b.x, 0.08, b.z);
       slamRing.material.opacity = 0.15 + k * 0.45;
       if (boss.t >= need) { slam(); boss.st = 'recover'; boss.t = 0; }
@@ -1849,6 +1862,10 @@ function updateBoss(dt) {
     }
     case 'recover':
       if (boss.t > (P1 ? 0.3 : 1.1)) boss.st = 'chase';
+      break;
+    case 'dizzy':
+      m.g.rotation.z = Math.sin(boss.t * 5) * 0.15;
+      m.g.rotation.y += dt * 1.5;
       break;
     case 'stun':
       m.g.rotation.z = Math.sin(boss.t * 40) * 0.12 * (1 - boss.t / 0.6);
@@ -1858,6 +1875,7 @@ function updateBoss(dt) {
   b.z = Math.min(b.z, -40.5);
   collide(b, 0.9);
   animateBlocky(m, moving, 14, dt, armsUp);
+  if (boss.phase === 3) updateForm2(dt);
 }
 function slam() {
   slamRing.visible = false;
@@ -1865,11 +1883,11 @@ function slam() {
   burst(V3(santa.pos.x, 0.5, santa.pos.z), 0xb388ff, 22, 9, 1.0, 0.6, 4);
   if (distXZ(santa.pos, player.g.position) < 3.7 && player.invuln <= 0) hurt(boss.phase === 1 ? 2 : 1);
 }
-function hurt(n) {
+function hurt(n, src = santa.pos) {
   php = Math.max(0, php - n);
   player.invuln = 1.1;
   sfx.caught(); blink('#ff1744', 0.35);
-  const pp = player.g.position, b = santa.pos;
+  const pp = player.g.position, b = src;
   const dx = pp.x - b.x, dz = pp.z - b.z, dl = Math.hypot(dx, dz) || 1;
   pp.x += dx / dl * 3.5; pp.z += dz / dl * 3.5; collide(pp, 0.6);
   popText(`-${n} ❤️`, '#ff5252', V3(pp.x, 4.4, pp.z));
@@ -1877,19 +1895,21 @@ function hurt(n) {
   if (php <= 0) defeat();
 }
 function attack() {
-  if (!started || cine || modalOpen || hatching || !save.sword || player.carrying || player.atkCd > 0) return;
+  if (!started || cine || modalOpen || hatching || !save.sword || player.carrying || f2.carry || player.atkCd > 0) return;
   player.swing = 0.28; player.atkCd = 0.36;
   sfx.swing();
-  if (boss.active && boss.phase === 2) {
+  if (boss.active && boss.phase >= 2) {
     const d = distXZ(santa.pos, player.g.position);
     if (d < 4.8) {
       faceTo(player.g, santa.pos);
-      if (boss.inv <= 0) hitBoss();
+      if (boss.phase === 3 && f2.shield) { // バリアではじかれる
+        if (boss.inv <= 0) { boss.inv = 0.4; sfx.zap(); popText('バリア！', '#e1bfff', V3(santa.pos.x, 5.2, santa.pos.z), 1.0); burst(V3(santa.pos.x, 2.5, santa.pos.z), 0xa040ff, 8, 6, 0.8, 0.4, 1); }
+      } else if (boss.inv <= 0) hitBoss();
     }
   }
 }
 function hitBoss() {
-  boss.hp--; boss.inv = 0.45; boss.st = 'stun'; boss.t = 0;
+  boss.hp--; boss.inv = 0.45; if (boss.phase !== 3) { boss.st = 'stun'; boss.t = 0; }
   slamRing.visible = false;
   const b = santa.pos, pp = player.g.position;
   const dx = b.x - pp.x, dz = b.z - pp.z, dl = Math.hypot(dx, dz) || 1;
@@ -1899,12 +1919,242 @@ function hitBoss() {
   burst(V3(b.x, 2.5, b.z), 0x9fe8ff, 12, 7, 1.2, 0.6, 2);
   popText(boss.hp > 0 ? 'HIT!' : 'FINISH!!', '#ffe066', V3(b.x, 5.5, b.z), 1.4);
   updateBossHUD();
-  if (boss.hp <= 0) finale();
+  if (boss.hp <= 0) { if (boss.phase === 2) startForm2(); else finale(); }
+}
+
+// =====================================================================
+// 第二形態：ブラック・トナカイ参戦 ＆ 闇のプレゼント（盗んで光の輪まで運ぶとバリアがこわれる）
+// =====================================================================
+const F2_HP = 6;
+const DP_POS = V3(-17, 0, -63);   // 闇のプレゼントの台
+const PURE_POS = V3(17, 0, -45);  // 光の輪
+const RD_SPOT = V3(-13.2, 0, -59.5); // トナカイの見張り場所
+const RD_N = 'ブラック・トナカイ';
+const f2 = { shield: true, carry: false, steal: 0, dizzy: 0, rdSt: 'sleep', rdT: 0, built: false };
+let f2rd, f2rdTag, f2zzz, f2alert, f2dpBase, f2dp, f2pure, f2shield, f2stars;
+function ensureF2() {
+  if (f2.built) return;
+  f2.built = true;
+  f2rd = makeReindeer(1.05, false, false, true); scene.add(f2rd.g); addOutline(f2rd);
+  f2rdTag = textSprite(RD_N, { px: 52, height: 0.6, color: '#d9b3ff' }); f2rdTag.position.y = 3.3; f2rd.g.add(f2rdTag);
+  f2zzz = textSprite('Z z z', { px: 64, height: 1.0, color: '#bfe3ff', bg: null }); f2zzz.position.set(1.2, 3.4, 0); f2rd.g.add(f2zzz);
+  f2alert = textSprite('!', { px: 110, height: 1.6, color: '#ff3b30', bg: null }); f2alert.position.y = 4.2; f2rd.g.add(f2alert);
+  // 闇のプレゼントと台
+  f2dpBase = new THREE.Group(); f2dpBase.position.copy(DP_POS); scene.add(f2dpBase);
+  cyl(1.2, 1.4, 0.9, 0x1a0f24, 0, 0.45, 0, f2dpBase, 24);
+  const ringM = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.6, 40), new THREE.MeshBasicMaterial({ color: 0xb000ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.05; f2dpBase.add(ringM);
+  f2dp = new THREE.Group();
+  box(1.3, 1.3, 1.3, 0x14001f, 0, 0, 0, f2dp);
+  box(1.38, 1.38, 0.3, 0xb000ff, 0, 0, 0, f2dp);
+  box(0.3, 1.38, 1.38, 0xb000ff, 0, 0, 0, f2dp);
+  box(0.9, 0.3, 0.3, 0xb000ff, 0, 0.8, 0, f2dp).rotation.y = 0.6;
+  const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: 0xb000ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  g.scale.setScalar(4); f2dp.add(g);
+  const lbl = textSprite('😈 闇のプレゼント', { px: 52, height: 0.7, color: '#e1bfff', bg: 'rgba(40,0,60,0.8)' }); lbl.position.y = 1.9; f2dp.add(lbl);
+  f2dp.position.y = 1.65; f2dpBase.add(f2dp);
+  // 光の輪
+  f2pure = new THREE.Group(); f2pure.position.copy(PURE_POS); scene.add(f2pure);
+  const pr = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.9, 48), new THREE.MeshBasicMaterial({ color: 0xffd54a, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
+  pr.rotation.x = -Math.PI / 2; pr.position.y = 0.06; f2pure.add(pr);
+  const pc = new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.35, depthWrite: false }));
+  pc.rotation.x = -Math.PI / 2; pc.position.y = 0.05; f2pure.add(pc);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 3.2, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+  beam.position.y = 1.6; f2pure.add(beam);
+  const pl = textSprite('✨ 光の輪', { px: 56, height: 0.9, color: '#3a2a00', bg: 'rgba(255,214,80,0.95)' }); pl.position.y = 4.2; f2pure.add(pl);
+  // サンタのバリア
+  f2shield = new THREE.Mesh(new THREE.SphereGeometry(3.0, 32, 20), new THREE.MeshBasicMaterial({ color: 0xa040ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const sw = new THREE.Mesh(new THREE.IcosahedronGeometry(3.02, 2), new THREE.MeshBasicMaterial({ color: 0xd080ff, wireframe: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  f2shield.add(sw); scene.add(f2shield);
+  f2stars = textSprite('💫 ふらふら', { px: 56, height: 0.9, color: '#ffe066', bg: null }); scene.add(f2stars);
+  cleanupF2();
+}
+function cleanupF2() {
+  if (!f2.built) return;
+  f2.carry = false; f2.steal = 0; f2.dizzy = 0;
+  if (f2dp.parent !== f2dpBase) { f2dpBase.add(f2dp); f2dp.position.set(0, 1.65, 0); f2dp.scale.setScalar(1); }
+  for (const o of [f2rd.g, f2dpBase, f2pure, f2shield, f2stars]) o.visible = false;
+  $('steal').style.display = 'none';
+}
+function f2ResetRound() {
+  f2.shield = true; f2.carry = false; f2.steal = 0; f2.dizzy = 0;
+  f2.rdSt = 'sleep'; f2.rdT = 3.5;
+  if (f2dp.parent !== f2dpBase) { f2dpBase.add(f2dp); f2dp.position.set(0, 1.65, 0); f2dp.scale.setScalar(1); }
+  f2dp.visible = true; f2shield.visible = true; f2stars.visible = false;
+}
+function f2SetupWorld() {
+  ensureF2();
+  f2rd.g.visible = true; f2dpBase.visible = true; f2pure.visible = true;
+  f2rd.g.position.copy(RD_SPOT); f2rd.g.rotation.set(0, 0.5, 0);
+  f2ResetRound();
+}
+async function startForm2() {
+  boss.active = false; slamRing.visible = false; updateBossHUD();
+  setCine(true);
+  save.f2 = true; writeSave();
+  const b = santa.pos, pp = player.g.position, sm = santa.model;
+  faceTo(sm.g, pp);
+  camShot(V3(b.x + 4, 3.4, b.z + 6.5), V3(b.x, 2.6, b.z));
+  await tween(0.8, k => { sm.g.rotation.z = Math.sin(k * 24) * 0.15 * (1 - k); });
+  sm.g.rotation.z = 0;
+  await say(BS, 'グッ……！ 聖剣の力、あなどれん……。', EVIL);
+  await say(BS, 'だが、遊びはここまでだ！ 来い、ブラック・トナカイ！！', { ...EVIL, shake: true });
+  await form2Intro();
+}
+async function form2Intro() {
+  f2SetupWorld();
+  const pp = player.g.position, b = santa.pos;
+  f2dp.visible = false; f2shield.visible = false;
+  // トナカイがかけつける
+  const from = V3(4, 0, -41);
+  f2rd.g.position.copy(from); faceTo(f2rd.g, RD_SPOT);
+  camShot(V3(2, 6, -42), V3(-8, 1.5, -54));
+  sfx.alert(); shake = 0.3;
+  await tween(1.5, k => { f2rd.g.position.lerpVectors(from, RD_SPOT, smooth(k)); animateQuad(f2rd, true, 16, 1 / 60); });
+  animateQuad(f2rd, false, 16, 0);
+  faceTo(f2rd.g, pp);
+  burst(V3(RD_SPOT.x, 1.5, RD_SPOT.z), 0x9c27ff, 20, 7, 1.0, 0.6, 2);
+  await say(RD_N, 'ブルルルルルッ！！', EVIL);
+  // 闇のプレゼント
+  camShot(V3(DP_POS.x - 3, 5, DP_POS.z + 8.5), V3(DP_POS.x, 1.6, DP_POS.z));
+  await wait(0.4);
+  sfx.charge(0.8);
+  f2dp.visible = true; burst(V3(DP_POS.x, 1.7, DP_POS.z), 0xb000ff, 30, 8, 1.2, 0.8, 1); shake = 0.3;
+  await say(BS, 'これは「闇のプレゼント」。こいつがあるかぎり、オレのバリアはやぶれない！', EVIL);
+  // バリア
+  camShot(V3(b.x + 5, 4, b.z + 7), V3(b.x, 2.4, b.z));
+  f2shield.position.set(b.x, 1.8, b.z); f2shield.visible = true; sfx.zap();
+  burst(V3(b.x, 2.5, b.z), 0xa040ff, 26, 9, 1.0, 0.6, 1);
+  await say(BS, 'フハハハハ！ これでもう、手も足も出まい！', { ...EVIL, shake: true });
+  // 光の輪
+  camShot(V3(PURE_POS.x - 5, 5, PURE_POS.z + 6), V3(PURE_POS.x, 1.5, PURE_POS.z));
+  await wait(0.4);
+  await say(CROW_N, `${PLAYER_NAME}、聞こえるか！ トナカイがねているスキに、闇のプレゼントを盗め！`, CROW);
+  await say(CROW_N, 'そいつを「光の輪」まで運べば、バリアはこわれる！ トナカイに追いつかれるなよ！', CROW);
+  beginForm2();
+}
+function beginForm2() {
+  f2SetupWorld();
+  boss.active = true; boss.phase = 3; boss.hp = F2_HP; boss.st = 'chase'; boss.t = 0; boss.inv = 0;
+  php = P_HP;
+  updateBossHUD();
+  setCine(false);
+  music.play('boss', 0.3);
+  toast('🦌 トナカイがねているスキに、<b>闇のプレゼント</b>を盗め！<br><span style="font-size:22px">✨ 光の輪まで運ぶと、バリアがこわれる！</span>', 4200);
+}
+function f2Drop(msg) {
+  f2.carry = false;
+  f2dpBase.add(f2dp); f2dp.position.set(0, 1.65, 0); f2dp.scale.setScalar(1);
+  burst(V3(DP_POS.x, 1.7, DP_POS.z), 0xb000ff, 16, 6, 1.0, 0.6, 1);
+  toast(msg, 2400);
+}
+function updateForm2(dt) {
+  const pp = player.g.position, r = f2rd.g.position;
+  const d = distXZ(r, pp);
+  // --- 盗む ---
+  const nearDP = f2.shield && !f2.carry && f2dp.visible && distXZ(pp, DP_POS) < 2.9;
+  if (nearDP) {
+    f2.steal += dt;
+    $('steal').style.display = 'block';
+    $('steal').querySelector('.fill').style.width = Math.min(100, f2.steal / 1.0 * 100) + '%';
+    if (f2.steal >= 1.0) {
+      f2.steal = 0; f2.carry = true; $('steal').style.display = 'none';
+      player.g.add(f2dp); f2dp.position.set(0, 3.4, 0); f2dp.scale.setScalar(0.6);
+      sfx.steal();
+      toast('🎁 盗んだ！ <b>✨光の輪</b>まで運べ！', 2600);
+      if (f2.rdSt !== 'charge' && f2.rdSt !== 'wake') { f2.rdSt = 'wake'; f2.rdT = 0.8; sfx.alert(); }
+    }
+  } else if (f2.steal > 0) { f2.steal = 0; $('steal').style.display = 'none'; }
+  // --- 光の輪に運んだ ---
+  if (f2.carry && distXZ(pp, PURE_POS) < 2.8) {
+    f2.carry = false; f2dp.visible = false;
+    f2dpBase.add(f2dp); f2dp.position.set(0, 1.65, 0); f2dp.scale.setScalar(1);
+    sfx.holy(); blink('#fff3b0', 0.35);
+    burst(V3(PURE_POS.x, 2, PURE_POS.z), 0xffe066, 40, 10, 1.4, 0.9, 1);
+    // バリアがこわれる
+    const b = santa.pos;
+    f2.shield = false; f2shield.visible = false;
+    burst(V3(b.x, 2.5, b.z), 0xd080ff, 40, 12, 1.2, 0.8, 3); sfx.boom(); shake = 0.6;
+    f2.dizzy = 6.5; boss.st = 'dizzy'; boss.t = 0; slamRing.visible = false;
+    popText('BARRIER BREAK!', '#e1bfff', V3(b.x, 5.8, b.z), 1.3);
+    toast('💥 バリアがこわれた！<br>今だ、<b>タップで攻撃</b>！', 2600);
+    f2.rdSt = 'return';
+  }
+  // --- トナカイ ---
+  let moving = false;
+  f2alert.visible = f2.rdSt === 'charge' || f2.rdSt === 'wake';
+  f2zzz.visible = f2.rdSt === 'sleep';
+  f2rd.body.position.y = f2.rdSt === 'sleep' ? -0.6 : 0;
+  const spot = () => { f2rd.g.rotation.y += Math.atan2(Math.sin(0.5 - f2rd.g.rotation.y), Math.cos(0.5 - f2rd.g.rotation.y)) * Math.min(1, dt * 5); };
+  const moveR = (t, sp) => {
+    const dx = t.x - r.x, dz = t.z - r.z, dl = Math.hypot(dx, dz);
+    if (dl < 0.1) return dl;
+    const st = Math.min(dl, sp * dt);
+    r.x += dx / dl * st; r.z += dz / dl * st; collide(r, 0.9); r.z = Math.min(r.z, -40.5);
+    let diff = Math.atan2(dx, dz) - f2rd.g.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    f2rd.g.rotation.y += diff * Math.min(1, dt * 10);
+    moving = true; return dl;
+  };
+  f2.rdT -= dt;
+  switch (f2.rdSt) {
+    case 'sleep':
+      spot();
+      if (f2.carry) { f2.rdSt = 'wake'; f2.rdT = 0.8; sfx.alert(); }
+      else if (f2.rdT <= 0) { f2.rdSt = 'look'; f2.rdT = 3.0; sfx.wobble(); }
+      break;
+    case 'look': {
+      f2rd.g.rotation.y = 0.5 + Math.sin(boss.t * 2.2) * 1.0;
+      if (f2.carry || f2.steal > 0 || d < 8.5) { f2.rdSt = 'wake'; f2.rdT = 0.5; sfx.alert(); }
+      else if (f2.rdT <= 0) { f2.rdSt = 'sleep'; f2.rdT = 4.5; }
+      break;
+    }
+    case 'wake': { // 「！」と気づいてから、走り出すまでのすこしの間
+      let df = Math.atan2(pp.x - r.x, pp.z - r.z) - f2rd.g.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+      f2rd.g.rotation.y += df * Math.min(1, dt * 10);
+      if (f2.rdT <= 0) { f2.rdSt = 'charge'; f2.rdT = f2.carry ? 99 : 3.5; }
+      break;
+    }
+    case 'charge': {
+      const ps = playerSpeed() * SPEED_SCALE;
+      moveR(pp, f2.carry ? ps * 0.75 * 0.88 : ps * 0.8);
+      if (d < 1.7 && player.invuln <= 0) {
+        hurt(1, r);
+        if (f2.carry) f2Drop('😱 闇のプレゼントを取りかえされた！');
+        f2.rdSt = 'return';
+      } else if (f2.carry) f2.rdT = 99;
+      else if (f2.rdT <= 0) f2.rdSt = 'return';
+      break;
+    }
+    case 'return':
+      if (moveR(RD_SPOT, 9) < 0.2) { f2.rdSt = 'sleep'; f2.rdT = 4.0; }
+      break;
+  }
+  animateQuad(f2rd, moving, 16, dt);
+  // --- バリア・ふらふら ---
+  const b = santa.pos;
+  f2shield.position.set(b.x, 1.9, b.z);
+  f2shield.rotation.y += dt * 0.8;
+  f2shield.material.opacity = 0.22 + Math.sin(boss.t * 5) * 0.06;
+  f2stars.visible = f2.dizzy > 0;
+  if (f2.dizzy > 0) {
+    f2stars.position.set(b.x, 5.4 + Math.sin(boss.t * 6) * 0.15, b.z);
+    f2.dizzy -= dt;
+    if (f2.dizzy <= 0 && boss.hp > 0) {
+      boss.st = 'chase'; santa.model.g.rotation.z = 0;
+      f2ResetRound();
+      burst(V3(b.x, 2.5, b.z), 0xa040ff, 26, 9, 1.0, 0.6, 1);
+      burst(V3(DP_POS.x, 1.7, DP_POS.z), 0xb000ff, 20, 7, 1.0, 0.6, 1);
+      sfx.zap();
+      popText('バリア復活！', '#e1bfff', V3(b.x, 5.6, b.z), 1.1);
+      toast('😈 「まだまだァ！」 闇のプレゼントがまた出てきた！', 2400);
+    }
+  }
 }
 
 async function defeat() {
-  const P1 = boss.phase === 1;
+  const P1 = boss.phase === 1, F2 = boss.phase === 3;
   boss.active = false; slamRing.visible = false;
+  if (f2.carry) f2Drop('');
   setCine(true);
   const pp = player.g.position;
   camShot(V3(pp.x + 4, 4, pp.z + 6), V3(pp.x, 1, pp.z));
@@ -1916,6 +2166,7 @@ async function defeat() {
   pp.copy(SPAWN); player.invuln = 0; player.g.visible = true;
   php = P_HP;
   santaToBed();
+  cleanupF2();
   gateBarrier.visible = false;
   updateBossHUD();
   setCine(false);
@@ -1930,6 +2181,7 @@ async function defeat() {
     notify('📢 うわさ', `街の噂だ。<b>${CROW_N}</b> が<br>クリスマスタウンに戻ってきたぞ……！`);
     crowAppear();
   } else if (!save.sword) toast('📢 陣地の左にいる剣士クロウに話しかけよう！', 3000);
+  else if (F2 || save.f2) toast('💪 もう一度いどもう！<br><span style="font-size:22px">次は<b>第二形態</b>から始まるよ！</span>', 3200);
   else toast('💪 もう一度いどもう！<br><span style="font-size:22px">赤い輪からにげて、攻撃のあとのスキをねらえ！</span>', 3200);
 }
 function crowAppear() {
@@ -2178,6 +2430,7 @@ function lightBeam(x, z, r) {
 
 async function finale() {
   boss.active = false; slamRing.visible = false; updateBossHUD();
+  cleanupF2(); santa.model.g.rotation.z = 0;
   setCine(true);
   const b = santa.pos, pp = player.g.position, sm = santa.model;
   // 1. よろめいて、奇声
@@ -2466,7 +2719,7 @@ function update(dt) {
       const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
       const dx = -sy * inp.y + cy * inp.x, dz = -cy * inp.y - sy * inp.x;
       const dl = Math.hypot(dx, dz);
-      const sp = playerSpeed() * (player.carrying ? player.carrying.def.carry : 1) * SPEED_SCALE * inp.m;
+      const sp = playerSpeed() * (player.carrying ? player.carrying.def.carry : f2.carry ? 0.75 : 1) * SPEED_SCALE * inp.m;
       const bx = pp.x, bz = pp.z;
       pp.x += (dx / dl) * sp * dt; pp.z += (dz / dl) * sp * dt;
       collide(pp, 0.6);
@@ -2700,4 +2953,4 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // テスト用（ブラウザのコンソールから操作できるように）
-window.__game = { pets, music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
+window.__game = { f2, f2obj: () => ({ rd: f2rd, dp: f2dp }), startForm2, pets, music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
