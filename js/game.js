@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=24';
-import { createMusic } from './music.js?v=24';
+import { HINTS, decodeHint } from './hints.js?v=25';
+import { createMusic } from './music.js?v=25';
 
 // =====================================================================
 // 設定
@@ -1199,13 +1199,13 @@ function showHint(idx, onClose, again = false) {
   $('hmPet').textContent = def.emoji;
   $('hintCard').classList.toggle('divine', !!def.divine);
   if (def.divine) {
-    $('hmTitle').innerHTML = again ? `<span class="rainbow-text">${def.petName}がおしえてくれたよ！</span>` : `<span class="rainbow-text">${def.petName}</span>`;
+    $('hmTitle').innerHTML = `<span class="rainbow-text">${def.petName}</span>`;
     $('hmLbl').textContent = '🎄 本物のメインプレゼントのありか';
   } else {
-    $('hmTitle').textContent = again ? `${def.petName}がおしえてくれたよ！` : def.petName;
+    $('hmTitle').textContent = def.petName;
     $('hmLbl').textContent = `🗺️ 本物のプレゼントのありか（${idx + 1}こめ）`;
   }
-  $('hmTitle').classList.toggle('name', !again);
+  $('hmTitle').classList.add('name');
   $('hmText').textContent = decodeHint(HINTS[idx]);
   $('hintModal').classList.remove('hidden');
   $('hmClose').onclick = () => {
