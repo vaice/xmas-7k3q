@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=27';
-import { createMusic } from './music.js?v=27';
+import { HINTS, decodeHint } from './hints.js?v=28';
+import { createMusic } from './music.js?v=28';
 
 // =====================================================================
 // 設定
@@ -55,6 +55,8 @@ function loadSave() {
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* noop */ } }
 const countFive = () => save.got.slice(0, 5).filter(Boolean).length;
 const countAll = () => save.got.filter(Boolean).length;
+const WAVE2 = [3, 4]; // Secret と Eternal は、最初の3つを全部取ったあとに出現
+const wave2Open = () => (save.got[0] && save.got[1] && save.got[2]) || save.got[3] || save.got[4];
 const divineMode = () => countFive() === 5 && !save.got[5];
 
 // =====================================================================
@@ -1152,6 +1154,9 @@ const sfx = {
   grow: () => { for (let i = 0; i < 6; i++) tone(70 + i * 18, 0.5, 'sawtooth', 0.1, i * 0.35, 40); },
   holy: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 1.6, 'sine', 0.08, i * 0.07)),
   zap: () => tone(2200, 0.3, 'sine', 0.06, 0, 300),
+  // 告知：キラッと上がるチャイム ＋ ドンッ
+  announce: () => { tone(110, 0.5, 'sine', 0.22, 0, 55); [784, 1047, 1319, 1568, 2093].forEach((f, i) => { tone(f, 0.35, 'square', 0.05, 0.05 + i * 0.06); tone(f * 2, 0.5, 'sine', 0.06, 0.05 + i * 0.06); }); tone(1568, 0.9, 'triangle', 0.1, 0.4); tone(2093, 1.1, 'sine', 0.08, 0.45); },
+  pop: () => { tone(300, 0.15, 'sine', 0.15, 0, 900); tone(1800, 0.2, 'sine', 0.06, 0.08, 2600); },
   notify: () => { tone(988, 0.12, 'sine', 0.1); tone(1319, 0.3, 'sine', 0.1, 0.12); },
   // パワーアップの掛け声：低いうなりがどんどん上がっていく
   powerup: () => { tone(70, 2.6, 'sawtooth', 0.16, 0, 420); tone(105, 2.6, 'square', 0.07, 0.1, 630); tone(52, 2.8, 'sawtooth', 0.12, 0, 160); for (let i = 0; i < 8; i++) tone(200 + i * 90, 0.25, 'sawtooth', 0.05, 0.6 + i * 0.25, 260 + i * 110); },
@@ -1173,7 +1178,7 @@ function toast(html, ms = 2600) {
 function playerSpeed() { return 16 + 2 * countAll() + (save.train | 0); }
 function updateHUD() {
   const n = countFive();
-  $('eggs').innerHTML = save.got[5] ? '🌈 全部クリア！' : divineMode() ? (save.boss === 2 ? '✨ ディバイン・プレゼントを手に入れよう！' : save.sword ? '⚔️ ブラック・サンタを倒せ！' : save.boss ? '📢 陣地の左の剣士に会いに行こう' : '✨ 奥のエリアへ行こう…！') : `🎁 ${n} / 5`;
+  $('eggs').innerHTML = save.got[5] ? '🌈 全部クリア！' : divineMode() ? (save.boss === 2 ? '✨ ディバイン・プレゼントを手に入れよう！' : save.sword ? '⚔️ ブラック・サンタを倒せ！' : save.boss ? '📢 陣地の左の剣士に会いに行こう' : '✨ 奥のエリアへ行こう…！') : `🎁 ${n}`;
   const slow = player.carrying ? '<span class="slow">🐢 プレゼントが重い！</span>' : '';
   const sp = player.carrying ? Math.round(playerSpeed() * player.carrying.def.carry) : playerSpeed();
   $('speed').innerHTML = `⚡ Speed <span class="num">${sp}</span>${slow}`;
@@ -1434,11 +1439,40 @@ function finishHatch() {
         toast(`🎄 メリークリスマス、${PLAYER_NAME}！ 🎄<br><span style="font-size:22px">メインのプレゼントを探しに行こう！</span>`, 6000);
       } else if (countFive() === 5) {
         spawnDivine();
+      } else if (WAVE2.includes(idx) === false && wave2Open() && eggs[3].state === 'hidden') {
+        spawnWave2();
       } else {
         toast(`⚡ Speed UP！ ${before} → ${playerSpeed()}`, 2200);
       }
     });
   }, 900);
+}
+
+// 新しいプレゼントの出現（大きな告知テキスト＋効果音）
+function announce(lines) {
+  const el = $('announce');
+  el.innerHTML = lines.map((h, i) => `<div class="anLine" style="animation-delay:${i * 0.35}s">${h}</div>`).join('');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(announce.t);
+  announce.t = setTimeout(() => el.classList.remove('show'), 6500);
+}
+function spawnWave2() {
+  sfx.announce();
+  WAVE2.forEach((idx, i) => {
+    const e = eggs[idx];
+    setTimeout(() => {
+      placeEggHome(e);
+      e.root.visible = true;
+      e.root.scale.setScalar(0.01);
+      tween(0.6, k => e.root.scale.setScalar(0.01 + (1 - Math.pow(1 - k, 3)) * 1.0 + Math.sin(k * Math.PI) * 0.25));
+      burst(e.home.clone(), e.def.color === 0x1a1a1a ? 0xffffff : e.def.color, 40, 9, 1.2, 0.9, 3);
+      burst(e.home.clone(), 0xffffff, 20, 6, 0.9, 0.7, 2);
+      sfx.pop();
+    }, 350 + i * 350);
+  });
+  updateHUD();
+  const nm = d => `<span class="anR" style="color:${d.css};${d.labelBg ? '-webkit-text-stroke-color:#fff;' : ''}">${d.name}</span>`;
+  announce(WAVE2.map(idx => `ブラック・トナカイのソリ置き場に ${nm(EGG_DEFS[idx])} プレゼント が出現しました！`));
 }
 
 function spawnDivine() {
@@ -2809,7 +2843,7 @@ function updateBossWorld(dt) {
 // --- セーブデータから復元 ---
 eggs.forEach(e => {
   if (save.got[e.idx]) { e.state = 'delivered'; e.root.visible = false; placePet(e.idx); }
-  else if (e.def.divine) { e.root.visible = false; e.state = 'hidden'; }
+  else if (e.def.divine || (WAVE2.includes(e.idx) && !wave2Open())) { e.root.visible = false; e.state = 'hidden'; }
   else placeEggHome(e);
 });
 if (countFive() === 5) openGate(true);
@@ -3095,4 +3129,4 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // テスト用（ブラウザのコンソールから操作できるように）
-window.__game = { guide: () => tmArrow, talkSanta, f2, f2obj: () => ({ rd: f2rd, dp: f2dp }), startForm2, pets, music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };
+window.__game = { guide: () => tmArrow, talkSanta, f2, f2obj: () => ({ rd: f2rd, dp: f2dp }), startForm2, pets, music, save, eggs, player, santa, guards, deliver, pickUp, spawnDivine, spawnWave2, boss, crow, goodSanta, startBoss, talkCrow, finale, attack, advance, hitBoss, isCine: () => cine, php: () => php, setSave: s => { Object.assign(save, s); writeSave(); location.reload(); } };

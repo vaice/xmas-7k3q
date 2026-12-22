@@ -49,6 +49,14 @@
   #toast { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 900; text-align: center; width: 92%;
            pointer-events: none; z-index: 6; opacity: 0; transition: opacity .3s; }
   #toast.show { opacity: 1; }
+  #announce { position: fixed; top: calc(env(safe-area-inset-top) + 14%); left: 50%; transform: translateX(-50%); width: 94%; text-align: center; z-index: 8; pointer-events: none; opacity: 0; transition: opacity .5s; }
+  #announce.show { opacity: 1; }
+  #announce .anLine { font-size: 27px; font-weight: 900; color: #fff; line-height: 1.35; margin: 4px 0; -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 4px 0 rgba(0,0,0,.45); }
+  #announce.show .anLine { animation: anPop .55s cubic-bezier(.2,1.6,.4,1) both; }
+  #announce .anR { font-size: 1.25em; -webkit-text-stroke: 8px #000; paint-order: stroke fill; }
+  @keyframes anPop { 0% { transform: scale(.2); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  body.phone #announce .anLine { font-size: 18px; -webkit-text-stroke-width: 5px; }
+  body.phone #announce .anR { -webkit-text-stroke-width: 5px; }
 
   #steal { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 90px); left: 50%; transform: translateX(-50%); width: 280px; z-index: 6; text-align: center; font-weight: 900; font-size: 22px; display: none; }
   #steal .bar { height: 22px; border: 3px solid #fff; border-radius: 12px; background: rgba(0,0,0,.5); overflow: hidden; margin-top: 6px; }
@@ -226,6 +234,7 @@
   </div>
 </div>
 <div id="toast" class="outline"></div>
+<div id="announce"></div>
 <div id="joy"><div id="joyKnob"></div></div>
 <button id="jumpBtn" aria-label="ジャンプ">⬆</button>
 <div id="prompt" class="hidden outline"><div class="ring"><span id="promptIcon">✋</span></div><div id="promptLabel">盗む<small>長押し（E）</small></div></div>
@@ -281,6 +290,6 @@
 </div>
 
 
-<script type="module" src="js/game.js?v=27"></script>
+<script type="module" src="js/game.js?v=28"></script>
 </body>
 </html>
