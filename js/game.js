@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=7';
-import { createMusic } from './music.js?v=7';
+import { HINTS, decodeHint } from './hints.js?v=8';
+import { createMusic } from './music.js?v=8';
 
 // =====================================================================
 // 設定
@@ -26,12 +26,12 @@ const TM_LEVELS = [
 ];
 
 const EGG_DEFS = [
-  { name: 'Legendary', css: '#f0a500', color: 0xffc83d, spot: 0xd62828, size: 0.75, carry: 0.80, pet: 'chick',    petName: 'ひよこ',   emoji: '🐥' },
-  { name: 'Mythic',    css: '#e53935', color: 0xe53935, spot: 0xffd54a, size: 0.80, carry: 0.77, pet: 'penguin',  petName: 'ペンギン', emoji: '🐧' },
-  { name: 'Cosmic',    css: '#8e44ff', color: 0x4a1a8c, spot: 0x4dd0e1, size: 0.85, glow: 0x2a0a55, carry: 0.74, pet: 'fox',      petName: 'キツネ',   emoji: '🦊' },
-  { name: 'Secret',    css: '#111111', color: 0x1a1a1a, spot: 0xffffff, size: 0.90, labelBg: 'rgba(0,0,0,0.9)', labelColor: '#ffffff', carry: 0.71, pet: 'bear',     petName: 'シロクマ', emoji: '🐻‍❄️' },
+  { name: 'Legendary', css: '#f0a500', color: 0xffc83d, spot: 0xd62828, size: 0.75, carry: 0.80, pet: 'snowman',  petName: '雪だるま', emoji: '⛄' },
+  { name: 'Mythic',    css: '#e53935', color: 0xe53935, spot: 0xffd54a, size: 0.80, carry: 0.77, pet: 'cake',     petName: 'クリスマスケーキ', emoji: '🎂' },
+  { name: 'Cosmic',    css: '#8e44ff', color: 0x4a1a8c, spot: 0x4dd0e1, size: 0.85, glow: 0x2a0a55, carry: 0.74, pet: 'ginger',   petName: 'ジンジャーマン', emoji: '🍪' },
+  { name: 'Secret',    css: '#111111', color: 0x1a1a1a, spot: 0xffffff, size: 0.90, labelBg: 'rgba(0,0,0,0.9)', labelColor: '#ffffff', carry: 0.71, pet: 'tree',     petName: 'クリスマスツリー', emoji: '🎄' },
   { name: 'Eternal',   css: '#00bcd4', color: 0x7fe7f5, spot: 0xffffff, size: 0.95, carry: 0.68, pet: 'reindeer', petName: 'トナカイ', emoji: '🦌', glow: 0x0a5560 },
-  { name: 'Divine',    css: 'rainbow', color: 0xffc928, spot: 0xffffff, size: 1.15, carry: 0.62, pet: 'dragon',   petName: 'ドラゴン', emoji: '🐉', divine: true },
+  { name: 'Divine',    css: 'rainbow', color: 0xffc928, spot: 0xffffff, size: 1.15, carry: 0.62, pet: 'santa',    petName: 'サンタ',   emoji: '🎅', divine: true },
 ];
 
 const params = new URLSearchParams(location.search);
@@ -630,7 +630,61 @@ function animateQuad(q, moving, rate, dt) {
 function makePet(type) {
   const g = new THREE.Group();
   const eyes = (y, z, sp = 0.18) => { box(0.1, 0.12, 0.03, 0x111111, -sp, y, z, g); box(0.1, 0.12, 0.03, 0x111111, sp, y, z, g); };
+  const sph = (r, c, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat(c)); m.position.set(x, y, z); g.add(m); return m; };
+  const cone = (r, h, c, x, y, z) => { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 12), mat(c)); m.position.set(x, y, z); g.add(m); return m; };
+  const glow = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.8 });
   switch (type) {
+    case 'snowman': {
+      sph(0.5, 0xffffff, 0, 0.48, 0); sph(0.37, 0xffffff, 0, 1.12, 0); sph(0.28, 0xffffff, 0, 1.62, 0);
+      box(0.08, 0.08, 0.04, 0x111111, -0.1, 1.7, 0.25, g); box(0.08, 0.08, 0.04, 0x111111, 0.1, 1.7, 0.25, g);
+      cone(0.06, 0.3, 0xff8a00, 0, 1.62, 0.38).rotation.x = Math.PI / 2;
+      cyl(0.32, 0.32, 0.04, 0x222222, 0, 1.86, 0, g); cyl(0.2, 0.2, 0.32, 0x222222, 0, 2.04, 0, g); cyl(0.205, 0.205, 0.07, 0xd62828, 0, 1.93, 0, g);
+      cyl(0.3, 0.32, 0.12, 0xd62828, 0, 1.38, 0, g); box(0.12, 0.35, 0.06, 0xd62828, 0.16, 1.22, 0.29, g);
+      [1.2, 1.05, 0.9].forEach(y => box(0.07, 0.07, 0.04, 0x111111, 0, y, 0.36, g));
+      box(0.5, 0.05, 0.05, 0x6d4c41, -0.5, 1.15, 0, g).rotation.z = 0.5; box(0.5, 0.05, 0.05, 0x6d4c41, 0.5, 1.15, 0, g).rotation.z = -0.5;
+      break;
+    }
+    case 'cake': {
+      cyl(0.74, 0.74, 0.05, 0xdddddd, 0, 0.03, 0, g, 32);
+      cyl(0.6, 0.6, 0.5, 0xfff3e0, 0, 0.3, 0, g, 32); cyl(0.62, 0.62, 0.08, 0xffffff, 0, 0.55, 0, g, 32);
+      cyl(0.42, 0.42, 0.38, 0xfff3e0, 0, 0.75, 0, g, 32); cyl(0.44, 0.44, 0.07, 0xffffff, 0, 0.94, 0, g, 32);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; sph(0.08, 0xe53935, Math.cos(a) * 0.52, 0.63, Math.sin(a) * 0.52); }
+      for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4; sph(0.08, 0xe53935, Math.cos(a) * 0.28, 1.02, Math.sin(a) * 0.28); }
+      box(0.32, 0.04, 0.18, 0x5d4037, 0, 0.99, 0.12, g);
+      cyl(0.045, 0.045, 0.3, 0xff5252, 0, 1.12, -0.1, g); box(0.02, 0.3, 0.05, 0xffffff, 0, 1.12, -0.06, g).rotation.y = 0.6;
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), glow(0xffc107)); fl.scale.y = 1.6; fl.position.set(0, 1.33, -0.1); g.add(fl);
+      break;
+    }
+    case 'ginger': {
+      const gb = 0xb5651d, ic = 0xffffff;
+      box(0.7, 0.75, 0.22, gb, 0, 0.85, 0, g); box(0.62, 0.56, 0.22, gb, 0, 1.5, 0, g);
+      box(0.34, 0.24, 0.22, gb, -0.5, 1.05, 0, g).rotation.z = 0.4; box(0.34, 0.24, 0.22, gb, 0.5, 1.05, 0, g).rotation.z = -0.4;
+      box(0.26, 0.55, 0.22, gb, -0.2, 0.28, 0, g); box(0.26, 0.55, 0.22, gb, 0.2, 0.28, 0, g);
+      box(0.08, 0.08, 0.03, ic, -0.13, 1.57, 0.12, g); box(0.08, 0.08, 0.03, ic, 0.13, 1.57, 0.12, g);
+      box(0.24, 0.05, 0.03, ic, 0, 1.38, 0.12, g);
+      [[1.05, 0xe53935], [0.85, 0x43a047], [0.65, 0xe53935]].forEach(([y, c]) => box(0.11, 0.11, 0.04, c, 0, y, 0.12, g));
+      box(0.27, 0.04, 0.23, ic, -0.2, 0.12, 0.005, g); box(0.27, 0.04, 0.23, ic, 0.2, 0.12, 0.005, g);
+      box(0.6, 0.06, 0.03, ic, 0, 1.9, 0.0, g).position.set(0, 1.62 + 0.18, 0.12);
+      break;
+    }
+    case 'tree': {
+      cyl(0.13, 0.16, 0.3, 0x6d4c41, 0, 0.15, 0, g);
+      cone(0.72, 0.75, 0x2e7d32, 0, 0.62, 0); cone(0.56, 0.65, 0x388e3c, 0, 1.02, 0); cone(0.38, 0.55, 0x43a047, 0, 1.38, 0);
+      const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.17), glow(0xffd54a)); st.position.y = 1.74; g.add(st); g.userData.spin = st;
+      [[0.45, 0.5, 0.35, 0xe53935], [-0.4, 0.55, 0.4, 0x1e88e5], [0.1, 0.45, 0.62, 0xffd54a], [-0.3, 0.95, 0.32, 0xe53935], [0.32, 0.92, 0.3, 0xffd54a], [0.05, 1.3, 0.28, 0x1e88e5], [-0.55, 0.42, -0.3, 0xffd54a]]
+        .forEach(([x, y, z, c]) => { const o = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), glow(c)); o.position.set(x, y, z); g.add(o); });
+      [[-0.75, 0xd62828], [0.75, 0x1e88e5]].forEach(([x, c]) => { box(0.32, 0.28, 0.32, c, x, 0.14, 0.35, g); box(0.34, 0.06, 0.06, 0xffd54a, x, 0.29, 0.35, g); });
+      break;
+    }
+    case 'santa': {
+      const sn = makeSanta(false);
+      scene.remove(sn.g); sn.tag.visible = false;
+      sn.g.scale.setScalar(0.55); g.add(sn.g);
+      sn.armR.rotation.z = 2.6; // 手をふる
+      g.userData.wave = sn.armR;
+      const light = new THREE.PointLight(0xffe08a, 2, 8); light.position.y = 2; g.add(light);
+      break;
+    }
     case 'chick':
       box(0.9, 0.85, 0.85, 0xffe14d, 0, 0.5, 0, g); box(0.25, 0.15, 0.25, 0xff9800, 0, 0.55, 0.5, g); eyes(0.72, 0.43);
       box(0.12, 0.4, 0.5, 0xffd21f, -0.5, 0.5, 0, g); box(0.12, 0.4, 0.5, 0xffd21f, 0.5, 0.5, 0, g); box(0.1, 0.25, 0.1, 0xffd21f, 0, 1.05, 0, g);
@@ -2325,6 +2379,8 @@ function update(dt) {
     if (p.popT < 1) { p.popT = Math.min(1, p.popT + dt * 2.5); const s = p.popT < 1 ? Math.sin(p.popT * Math.PI) * 0.4 + p.popT : 1; p.g.scale.setScalar(s); }
     p.g.position.y = p.base + Math.abs(Math.sin(clockT * 3 + p.idx)) * 0.25;
     p.g.rotation.y = Math.sin(clockT * 0.8 + p.idx) * 0.6;
+    if (p.g.userData.spin) p.g.userData.spin.rotation.y += 0.05;
+    if (p.g.userData.wave) p.g.userData.wave.rotation.z = 2.6 + Math.sin(clockT * 6) * 0.35;
     if (p.g.userData.wings) { const w = Math.sin(clockT * 10) * 0.4; p.g.userData.wings[0].rotation.z = 0.5 + w; p.g.userData.wings[1].rotation.z = -0.5 - w; }
   }
 
