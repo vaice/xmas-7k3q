@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=17';
-import { createMusic } from './music.js?v=17';
+import { HINTS, decodeHint } from './hints.js?v=18';
+import { createMusic } from './music.js?v=18';
 
 // =====================================================================
 // 設定
@@ -131,7 +131,9 @@ function textSprite(text, { color = '#fff', bg = 'rgba(0,0,0,0.45)', px = 56, he
   const ctx = c.getContext('2d');
   const font = `900 ${px}px "Hiragino Maru Gothic ProN","Hiragino Sans","Arial Rounded MT Bold",sans-serif`;
   ctx.font = font;
-  const w = Math.ceil(ctx.measureText(text).width + px * 0.9);
+  const m = ctx.measureText(text);
+  const tw = Math.max(m.width, (m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || 0));
+  const w = Math.ceil(tw + px * 1.0);
   const h = Math.ceil(px * 1.5);
   c.width = w; c.height = h;
   ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -442,10 +444,10 @@ function refreshTreadmill() {
   treadmill.label.position.set(0, 4.7, -2.1);
   treadmill.g.add(treadmill.label);
   if (!treadmill.upSign) {
-    treadmill.upSign = textSprite('⬆️ ランクアップ！', { px: 60, height: 1.0, color: '#ffffff', bg: 'rgba(30,160,70,0.95)' });
+    treadmill.upSign = textSprite('▲ ランクアップ！', { px: 60, height: 1.0, color: '#ffffff', bg: 'rgba(30,160,70,0.95)' });
     treadmill.upSign.position.set(0, 2.3, 3.4); // マシーンの手前
     treadmill.g.add(treadmill.upSign);
-    treadmill.maxSign = textSprite('✅ トレーニング MAX！', { px: 60, height: 1.0, color: '#3a2a00', bg: 'rgba(255,200,0,0.95)' });
+    treadmill.maxSign = textSprite('★ トレーニング MAX！', { px: 60, height: 1.0, color: '#3a2a00', bg: 'rgba(255,200,0,0.95)' });
     treadmill.maxSign.position.set(0, 2.3, 3.4);
     treadmill.g.add(treadmill.maxSign);
   }

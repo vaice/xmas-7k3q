@@ -141,7 +141,7 @@ SONGS.broken = {
 };
 
 export function createMusic(getCtx) {
-  let ctx = null, out = null, noiseBuf = null;
+  let ctx = null, out = null, noiseBuf = null, revIn = null;
   let cur = null, curName = null, timer = null;
   let muted = false;
   try { muted = localStorage.getItem('kei-xmas-bgm-off') === '1'; } catch (e) { /* noop */ }
@@ -151,6 +151,12 @@ export function createMusic(getCtx) {
     out = ctx.createGain(); out.gain.value = muted ? 0 : 0.22;
     const comp = ctx.createDynamicsCompressor();
     out.connect(comp).connect(ctx.destination);
+    // 残響（ホールっぽい響き）：減衰するノイズで作ったインパルス応答
+    const len = Math.floor(ctx.sampleRate * 2.2), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8); }
+    revIn = ctx.createGain(); revIn.gain.value = 0.32;
+    const conv = ctx.createConvolver(); conv.buffer = ir;
+    revIn.connect(conv).connect(out);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
@@ -222,10 +228,59 @@ export function createMusic(getCtx) {
     const chords = S.chords.trim().split(/\s+/);
     return { name, S, lead, chords, len: chords.length * 8, step: 0, next: 0, spb: 60 / S.bpm / 2 };
   }
+
+  // ---------- 厚みを出すための追加パート（ハモリ・オクターブ・ストリングス・アルペジオ） ----------
+  const RICH = {
+    xmas:    { harm: 'tri',   hv: 0.16, oct: 0.05, pad: 0.026, padW: 'triangle', padLP: 2400, arp: 0.022, arpOct: 4, shaker: true },
+    rock:    { harm: 'sq',    hv: 0.06, oct: 0.03, pad: 0.02,  padW: 'sawtooth', padLP: 1500, arp: 0.012, arpOct: 4 },
+    electro: { harm: 'sq',    hv: 0.05, oct: 0.035, pad: 0.022, padW: 'sawtooth', padLP: 2200, arp: 0 },
+    march:   { harm: 'brass', hv: 0.6,  oct: 0.04, pad: 0.024, padW: 'sawtooth', padLP: 1800, arp: 0.016, arpOct: 4, shaker: true },
+    chase:   { harm: 'sq',    hv: 0.05, oct: 0,    pad: 0.02,  padW: 'sawtooth', padLP: 1200, arp: 0.014, arpOct: 4 },
+    broken:  { harm: 'box',   hv: 0.12, oct: 0,    pad: 0.03,  padW: 'triangle', padLP: 900,  arp: 0.018, arpOct: 2, eerie: true },
+    pad:     { harm: 'tri',   hv: 0.08, oct: 0,    pad: 0.02,  padW: 'triangle', padLP: 1600, arp: 0 },
+  };
+  function harmBelow(f, triad) {
+    let best = 0;
+    for (const m of [0.25, 0.5, 1, 2, 4]) for (const c of triad) { const h = c * m; if (h < f * 0.94 && h > f * 0.55 && h > best) best = h; }
+    return best;
+  }
+  function richStep(p, i, t, bar, b, root, triad) {
+    const R = RICH[p.S.style]; if (!R) return;
+    const { spb } = p, L = p.L;
+    // メロディのハモリ（和音の中から、メロディのすぐ下の音）とオクターブ上のきらきら
+    for (const e of p.lead.ev) if (e.s === i) for (const f of e.f) {
+      const d = e.l * spb, h = harmBelow(f, triad);
+      if (h) {
+        if (R.harm === 'brass') INST.brass(h, t, d, L.harm);
+        else if (R.harm === 'box') { if (Math.random() > 0.15) osc('sine', h, t, Math.min(d, 0.8), R.hv, L.harm, { a: 0.003, rel: 0.8, detune: (Math.random() - 0.5) * 60 }); }
+        else if (R.harm === 'sq') osc('square', h, t, d * 0.9, R.hv, filt(L.harm, 'lowpass', 2400), { a: 0.01, rel: 0.08, detune: 6 });
+        else osc('triangle', h, t, Math.min(d, 0.6), R.hv, L.harm, { a: 0.005, rel: 0.25 });
+      }
+      if (R.oct) osc('sine', f * 2, t, Math.min(d, 0.4), R.oct, L.oct, { a: 0.004, rel: 0.3 });
+    }
+    // ストリングス（小節のあたまで和音をのばす。左右に少しずらして広がりを出す）
+    if (b === 0 && R.pad) {
+      const lp = filt(L.padL, 'lowpass', R.padLP), lp2 = filt(L.padR, 'lowpass', R.padLP);
+      const notes = [root * 2, ...triad.map(f => f * 2), triad[0] * 4];
+      for (const f of notes) {
+        osc(R.padW, f, t, spb * 7.6, R.pad, lp, { a: spb * 1.5, rel: spb * 1.2, detune: -7 });
+        osc(R.padW, f, t, spb * 7.6, R.pad, lp2, { a: spb * 1.5, rel: spb * 1.2, detune: 7 });
+      }
+      if (R.eerie) osc('sine', root * 4 * 1.06, t, spb * 7, R.pad * 0.6, L.padR, { a: spb * 3, rel: spb * 2 }); // 不安なずれた音
+    }
+    // 16分のアルペジオ
+    if (R.arp) for (let h = 0; h < 2; h++) {
+      const k = b * 2 + h, f = triad[k % 3] * (R.arpOct * (k % 6 < 3 ? 1 : 2) / 2) ;
+      osc('triangle', f, t + h * spb / 2, spb * 0.4, R.arp, k % 2 ? L.arpL : L.arpR, { a: 0.003, rel: 0.12 });
+    }
+    // シェイカー
+    if (R.shaker) { noise(t, 0.03, 0.035, L.arpR, 'highpass', 8000); noise(t + spb / 2, 0.03, 0.02, L.arpR, 'highpass', 8000); }
+  }
   function playStep(p, i, t, dest) {
     const { S, spb } = p, bar = Math.floor(i / 8), b = i % 8, ch = CHORD[p.chords[bar]];
     for (const e of p.lead.ev) if (e.s === i) for (const f of e.f) INST[S.leadInst](f, t, e.l * spb, dest);
     const [root, fifth, triad] = ch.map(x => Array.isArray(x) ? x.map(freq) : freq(x));
+    if (p.L) richStep(p, i, t, bar, b, root, triad);
     if (S.style === 'xmas') {
       if (b % 2 === 0) INST.pluck(b % 4 === 0 ? root : fifth, t, spb * 2, dest);
       if (b % 4 === 2) for (const f of triad) osc('triangle', f, t, spb * 0.8, 0.07, dest, { a: 0.005, rel: 0.1 });
@@ -330,7 +385,13 @@ export function createMusic(getCtx) {
       stopCur(fadeSec);
       if (!name) return;
       cur = prepare(name); curName = name;
-      cur.bus = ctx.createGain(); cur.bus.gain.value = cur.S.vol; cur.bus.connect(out);
+      cur.bus = ctx.createGain(); cur.bus.gain.value = cur.S.vol; cur.bus.connect(out); cur.bus.connect(revIn);
+      const lay = (pan, vol = 1) => {
+        const g = ctx.createGain(); g.gain.value = vol;
+        if (ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = pan; g.connect(sp).connect(cur.bus); } else g.connect(cur.bus);
+        return g;
+      };
+      cur.L = { harm: lay(0.35), oct: lay(-0.3), padL: lay(-0.6), padR: lay(0.6), arpL: lay(-0.45), arpR: lay(0.45) };
       cur.next = ctx.currentTime + 0.08;
       if (!timer) timer = setInterval(tick, 30);
       tick();

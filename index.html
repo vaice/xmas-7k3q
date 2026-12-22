@@ -23,7 +23,8 @@
   #trainPill { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; }
   #trBar { width: 130px; height: 18px; border: 3px solid #111; border-radius: 9px; background: rgba(0,0,0,.45); overflow: hidden; }
   #trFill { height: 100%; width: 0; background: linear-gradient(#9dffb8, #2fc155); transition: width .3s; }
-  #trTxt { min-width: 46px; color: #7dffb0; }
+  #trTxt { min-width: 46px; color: #7dffb0; white-space: nowrap; }
+  #trainPill { white-space: nowrap; }
   #trainPill.max { background: linear-gradient(#ffe066, #ffb300); color: #fff; animation: maxGlow 1s infinite alternate; }
   #trainPill.max #trFill { background: linear-gradient(#fff6c2, #ffd000); }
   #trainPill.max #trTxt { color: #fff; font-size: 22px; }
@@ -280,6 +281,6 @@
 </div>
 
 
-<script type="module" src="js/game.js?v=17"></script>
+<script type="module" src="js/game.js?v=18"></script>
 </body>
 </html>
