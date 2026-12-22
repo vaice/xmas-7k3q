@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=20';
-import { createMusic } from './music.js?v=20';
+import { HINTS, decodeHint } from './hints.js?v=21';
+import { createMusic } from './music.js?v=21';
 
 // =====================================================================
 // 設定
@@ -408,7 +408,7 @@ function guideTarget(pp) {
   if (!save.got[5] && (canRankUp() || (save.train | 0) < trainCap())) return player.carrying ? 'hide' : G_TM;
   if (!divineMode() || save.got[5]) return null;
   if (player.carrying) return player.carrying.def.divine ? { x: SPAWN.x, z: SPAWN.z, y: 3 } : null;
-  if (save.boss === 1 && !save.sword) return { x: crow.g.position.x, z: crow.g.position.z, y: 4.8 };
+  if (save.boss === 1 && !save.sword) return null; // クロウのところへは矢印なし
   if (pp.z > WALL_Z - 1) return G_GATE; // まずは聖なるエリアへ
   return save.boss === 2 ? G_DIVINE : G_SANTA;
 }
