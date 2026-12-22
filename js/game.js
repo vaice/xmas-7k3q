@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=11';
-import { createMusic } from './music.js?v=11';
+import { HINTS, decodeHint } from './hints.js?v=12';
+import { createMusic } from './music.js?v=12';
 
 // =====================================================================
 // 設定
@@ -388,8 +388,13 @@ const chevGeo = new THREE.ShapeGeometry(chevShape); chevGeo.rotateX(-Math.PI / 2
 const chevMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.9, depthWrite: false });
 const chevrons = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(chevGeo, chevMat); m.scale.setScalar(1.4); m.visible = false; scene.add(m); return m; });
 function updateGuide(dt, pp) {
-  const show = started && !cine && !boss.active && !hatching && !modalOpen && canRankUp();
+  // ランクアップできるとき ＋ いちばん最初（まだ何も盗んでいなくて、きたえきっていないとき）
+  const firstTrain = countAll() === 0 && (save.train | 0) < trainCap();
+  const show = started && !cine && !boss.active && !hatching && !modalOpen && (canRankUp() || firstTrain);
   tmArrow.visible = show;
+  treadmill.upSign.visible = canRankUp();
+  treadmill.maxSign.visible = !canRankUp() && (save.train | 0) >= trainCap();
+  if (treadmill.maxSign.visible) treadmill.maxSign.position.y = 2.3 + Math.sin(clockT * 4) * 0.12;
   if (show) { tmArrow.position.y = 3.6 + Math.abs(Math.sin(clockT * 3)) * 1.0; tmArrow.rotation.y += dt * 2; }
   const dx = TM.x - pp.x, dz = TM.z - pp.z, d = Math.hypot(dx, dz);
   const path = show && !player.carrying && d > 4.5;
@@ -417,6 +422,9 @@ function refreshTreadmill() {
     treadmill.upSign = textSprite('⬆️ ランクアップ！', { px: 60, height: 1.0, color: '#ffffff', bg: 'rgba(30,160,70,0.95)' });
     treadmill.upSign.position.set(0, 2.3, 3.4); // マシーンの手前
     treadmill.g.add(treadmill.upSign);
+    treadmill.maxSign = textSprite('✅ トレーニング MAX！', { px: 60, height: 1.0, color: '#3a2a00', bg: 'rgba(255,200,0,0.95)' });
+    treadmill.maxSign.position.set(0, 2.3, 3.4);
+    treadmill.g.add(treadmill.maxSign);
   }
   treadmill.upSign.visible = canRankUp();
 }
@@ -1139,11 +1147,18 @@ function toast(html, ms = 2600) {
 function playerSpeed() { return 16 + 2 * countAll() + (save.train | 0); }
 function updateHUD() {
   const n = countFive();
-  $('resetBtn3').classList.toggle('hidden', !save.got[5]);
   $('eggs').innerHTML = save.got[5] ? '🌈 ぜんぶクリア！' : divineMode() ? (save.boss === 2 ? '✨ ディバイン・プレゼントを手に入れよう！' : save.sword ? '⚔️ ブラック・サンタをたおせ！' : save.boss ? '📢 陣地の左の剣士に会いに行こう' : '✨ 奥のエリアへ行こう…！') : `🎁 ${n} / 5`;
   const slow = player.carrying ? '<span class="slow">🐢 プレゼントが重い！</span>' : '';
   const sp = player.carrying ? Math.round(playerSpeed() * player.carrying.def.carry) : playerSpeed();
   $('speed').innerHTML = `⚡ Speed <span class="num">${sp}</span>${slow}`;
+  // トレーニングのゲージ（MAXがひと目でわかるように）
+  const cap = trainCap(), tr = Math.min(save.train | 0, cap), pill = $('trainPill');
+  const capped = tr >= cap, finalRank = save.tmRank >= TM_LEVELS.length - 1;
+  $('trFill').style.width = `${Math.round(tr / cap * 100)}%`;
+  pill.classList.toggle('rankup', canRankUp());
+  pill.classList.toggle('max', capped && !canRankUp());
+  pill.classList.toggle('rainbowMax', capped && finalRank);
+  $('trTxt').textContent = canRankUp() ? '⬆️ ランクアップ！' : capped ? (finalRank ? '🌈 MAX！' : '✅ MAX！') : `${tr} / ${cap}`;
 }
 function rarBadge(el, def) {
   el.textContent = def.name;
@@ -1158,12 +1173,13 @@ function showHint(idx, onClose, again = false) {
   $('hmPet').textContent = def.emoji;
   $('hintCard').classList.toggle('divine', !!def.divine);
   if (def.divine) {
-    $('hmTitle').innerHTML = again ? `<span class="rainbow-text">${def.petName}がおしえてくれたよ！</span>` : `<span class="rainbow-text">ディバイン・プレゼントから<br>${def.petName}が出てきた！</span>`;
+    $('hmTitle').innerHTML = again ? `<span class="rainbow-text">${def.petName}がおしえてくれたよ！</span>` : `<span class="rainbow-text">${def.petName}</span>`;
     $('hmLbl').textContent = '🎄 本物のメインプレゼントのありか';
   } else {
-    $('hmTitle').textContent = again ? `${def.petName}がおしえてくれたよ！` : `プレゼントから${def.petName}が出てきた！`;
+    $('hmTitle').textContent = again ? `${def.petName}がおしえてくれたよ！` : def.petName;
     $('hmLbl').textContent = `🗺️ 本物のプレゼントのありか（${idx + 1}こめ）`;
   }
+  $('hmTitle').style.fontSize = again ? '' : '42px';
   $('hmText').textContent = decodeHint(HINTS[idx]);
   $('hintModal').classList.remove('hidden');
   $('hmClose').onclick = () => {
@@ -1172,28 +1188,10 @@ function showHint(idx, onClose, again = false) {
     if (onClose) onClose();
   };
 }
-function showBook() {
-  modalOpen = true;
-  const list = $('bookList');
-  list.innerHTML = '';
-  EGG_DEFS.forEach((def, i) => {
-    const row = document.createElement('div');
-    row.className = 'book-row' + (save.got[i] ? '' : ' locked');
-    const badge = document.createElement('span'); rarBadge(badge, def);
-    const txt = document.createElement('span');
-    txt.textContent = save.got[i] ? `${def.emoji} ${decodeHint(HINTS[i])}` : (def.divine && !divineMode() ? (gateOpen ? '✨ 奥のエリアにあるよ！' : '？？？（ひみつのプレゼント）') : '🔒 まだ盗んでいない');
-    row.append(badge, txt);
-    list.append(row);
-  });
-  $('bookModal').classList.remove('hidden');
-}
-$('bookBtn').addEventListener('click', e => { e.stopPropagation(); showBook(); });
 const bgmBtn = $('bgmBtn');
 const bgmIcon = () => { bgmBtn.textContent = music.muted ? '🔇' : '🎵'; };
 bgmIcon();
 bgmBtn.addEventListener('click', e => { e.stopPropagation(); initAudio(); music.setMuted(!music.muted); bgmIcon(); });
-$('bookClose').addEventListener('click', () => { $('bookModal').classList.add('hidden'); modalOpen = false; });
-$('bookX').addEventListener('click', () => $('bookClose').click());
 $('hmX').addEventListener('click', () => $('hmClose').onclick && $('hmClose').onclick());
 
 function confetti(n = 120) {
@@ -2338,9 +2336,10 @@ $('startBtn').addEventListener('click', () => {
   $('startScreen').classList.add('hidden');
   started = true;
   sfx.hatch();
-  if (save.got[5]) toast(`ぜんぶクリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">📖 ヒント帳でいつでも見返せるよ</span>`, 4000);
+  if (save.got[5]) toast(`ぜんぶクリア！ メリークリスマス、${PLAYER_NAME}！<br><span style="font-size:22px">キャラクターに近づくと、ありかをもう一度見られるよ</span>`, 4000);
   else if (divineMode() && save.boss === 2) toast('✨ 奥のエリアで、ディバイン・プレゼントを手に入れよう！', 3500);
   else if (divineMode()) toast(save.sword ? '⚔️ 聖剣でブラック・サンタをたおそう！' : save.boss ? '📢 陣地の左にいる剣士クロウに話しかけよう！' : '✨ 奥のエリアへ行こう……！', 3000);
+  else if (countAll() === 0 && (save.train | 0) < trainCap()) toast('🏃 まずは<b>赤い矢印</b>のランニングマシーンで<br>スピードをきたえよう！', 4000);
   else toast('⬆️ 上のほうで<b>ブラック・トナカイ</b>がねているよ！<br>こっそりプレゼントを盗もう！', 3500);
 });
 
@@ -2405,6 +2404,11 @@ function update(dt) {
         save.train += g; writeSave(); updateHUD();
         floatText(`+${g} Speed`, '#7dffb0');
         sfx.up();
+        if (save.train >= cap) {
+          const ft = textSprite('MAX!', { px: 80, height: 1.4, color: '#ffd000', bg: null });
+          ft.position.set(TM.x, 5.2, TM.z - 1); scene.add(ft); floaters.push({ s: ft, t: 0 });
+          confetti(40); sfx.hatch();
+        }
       } else if (tmNotice !== 'cap') {
         tmNotice = 'cap';
         if (canRankUp()) toast('⬆️ ランクアップすると、もっときたえられるよ！', 2600);
@@ -2495,6 +2499,12 @@ function update(dt) {
   if (started && !cine && !boss.active && !modalOpen && !hatching && divineMode() && santa.state === 'sleep' && pp.z < -43) startBoss();
   if (boss.active && !cine && !modalOpen) updateBoss(dt);
   document.body.classList.toggle('danger', boss.active || guards.some(g => g.state === 'chase' || g.state === 'waking'));
+  // 追いかけられている間はドキドキの曲。にげきったら元の曲にもどす
+  if (started && !boss.active && !cine) {
+    const chased = guards.some(g => g.state === 'chase' || g.state === 'waking' || g.state === 'search');
+    if (chased) music.play('chase', 0.3);
+    else if (music.name === 'chase') music.play(fieldMusic(), 1.2);
+  }
 
   // --- 門・キラキラ ---
   if (gateOpen) {

@@ -2,6 +2,7 @@
 // BGM（Web Audio でその場で演奏するので、音声ファイルは不要）
 //   xmas : ジングルベル（パブリックドメインの曲）をベルとそり鈴で
 //   boss : オリジナルのバトル曲（速いテンポ・ロック調）
+//   chase: ブラック・トナカイに追いかけられているときのオリジナル曲
 //   holy : サンタの登場シーン用のおごそかな和音
 // =====================================================================
 
@@ -72,6 +73,22 @@ const SONGS = {
     ].join(' '),
     chords: 'Em Em  Em C D B Em C D B  Am D G C Am B Em B',
     leadInst: 'brass', bassInst: 'drive', style: 'rock',
+  },
+  // ブラック・トナカイに追いかけられているとき（オリジナル：ドキドキする追いかけっこ）
+  chase: {
+    bpm: 176, vol: 0.9,
+    lead: [
+      'A4:1 -:1 A4:1 C5:1 -:1 B4:1 -:1 G#4:1',
+      'A4:1 -:1 A4:1 E5:1 -:1 D5:1 C5:1 B4:1',
+      'C5:1 -:1 C5:1 F5:1 -:1 E5:1 -:1 C5:1',
+      'B4:2 G#4:2 E4:2 G#4:2',
+      'A5:1 -:1 E5:1 A5:1 -:1 G5:1 F5:1 E5:1',
+      'F5:1 -:1 E5:1 D5:1 -:1 C5:1 B4:1 A4:1',
+      'D5:1 -:1 F5:1 A5:1 -:1 G#5:1 F5:1 D5:1',
+      'E5:2 -:2 G#4:1 B4:1 D5:1 E5:1',
+    ].join(' '),
+    chords: 'Am Am F E Am Am Dm E',
+    leadInst: 'saw', bassInst: 'drive', style: 'chase',
   },
   // ディバイン・プレゼントを手に入れたときのファンファーレ（オリジナル）→ そのまま行進曲がループ
   victory: {
@@ -221,6 +238,17 @@ export function createMusic(getCtx) {
         if (b === 0 && (bar === S.loopFrom || bar === S.loopFrom + 8)) INST.crash(t, dest);
         if (bar === S.loopFrom + 7 && b >= 4) INST.snare(t + spb / 2, dest); // サビ前のフィル
       }
+    } else if (S.style === 'chase') {
+      // 16分で刻むベース・時計のようなチクタク・心臓の鼓動みたいなキック
+      INST.drive(root, t, spb * 0.45, dest);
+      INST.drive(b % 4 === 3 ? fifth : root, t + spb / 2, spb * 0.45, dest);
+      if (b === 0 || b === 1 || b === 4 || b === 5) INST.kick(t, dest);
+      if (b === 2 || b === 6) INST.snare(t, dest);
+      if (bar % 4 === 3 && b >= 6) INST.snare(t + spb / 2, dest);
+      INST.hat(t, dest, 0.1); INST.hat(t + spb / 2, dest, 0.05);
+      osc('square', b % 2 ? root * 8 : root * 6, t, 0.03, 0.03, filt(dest, 'highpass', 1200), { a: 0.002, rel: 0.03 }); // チクタク
+      if (b === 0) for (const f of triad) osc('sawtooth', f * 2, t, spb * 7.5, 0.02, filt(dest, 'lowpass', 1400), { a: 0.02, rel: 0.1 });
+      if (b === 0 && bar === 0) INST.crash(t, dest);
     } else if (S.style === 'march') {
       const intro = bar < (S.loopFrom || 0);
       if (intro) {
