@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=18';
-import { createMusic } from './music.js?v=18';
+import { HINTS, decodeHint } from './hints.js?v=19';
+import { createMusic } from './music.js?v=19';
 
 // =====================================================================
 // 設定
@@ -2800,7 +2800,8 @@ function update(dt) {
     player.jumpY = Math.max(0, player.jumpY + player.vy * dt);
     if (player.jumpY === 0) player.vy = 0;
   }
-  if (player.invuln > 0 && !cine) {
+  if (cine) player.g.visible = true; // 演出中は点滅を止めて、かならず見えるように
+  else if (player.invuln > 0) {
     player.invuln -= dt;
     player.g.visible = player.invuln > 0 ? Math.floor(clockT * 12) % 2 === 0 : true;
   }
