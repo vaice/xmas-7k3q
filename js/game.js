@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=28';
-import { createMusic } from './music.js?v=28';
+import { HINTS, decodeHint } from './hints.js?v=29';
+import { createMusic } from './music.js?v=29';
 
 // =====================================================================
 // 設定
@@ -394,8 +394,8 @@ tmArrow.position.set(TM.x, 3.6, TM.z + 0.6); tmArrow.scale.setScalar(1.3); tmArr
 const chevShape = new THREE.Shape();
 chevShape.moveTo(0, 0.6); chevShape.lineTo(0.7, 0); chevShape.lineTo(0.7, -0.4); chevShape.lineTo(0, 0.2); chevShape.lineTo(-0.7, -0.4); chevShape.lineTo(-0.7, 0); chevShape.closePath();
 const chevGeo = new THREE.ShapeGeometry(chevShape); chevGeo.rotateX(-Math.PI / 2);
-const chevMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.9, depthWrite: false });
-const chevrons = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(chevGeo, chevMat); m.scale.setScalar(1.4); m.visible = false; scene.add(m); return m; });
+const chevMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false });
+const chevrons = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(chevGeo, chevMat); m.renderOrder = 5; m.scale.setScalar(1.4); m.visible = false; scene.add(m); return m; });
 // 赤い矢印の行き先（なければ null）。y は空中の矢印の高さ
 const G_TM = { x: TM.x, z: TM.z + 0.6, y: 3.6 }, G_GATE = { x: 0, z: WALL_Z - 3, y: 5 }, G_DIVINE = { x: 0, z: -64, y: 5.2 }, G_SANTA = { x: 0, z: -47, y: 4 };
 function guideTarget(pp) {
@@ -432,7 +432,7 @@ function updateGuide(dt, pp) {
     const t = 1.6 + i * 1.8 + off;
     c.visible = path && t < d - 2;
     if (!c.visible) return;
-    c.position.set(pp.x + ux * t, 0.09, pp.z + uz * t);
+    c.position.set(pp.x + ux * t, 0.2, pp.z + uz * t); // 聖なるエリアの床（高さ0.12）より上に
     c.rotation.y = yaw;
   });
   chevMat.opacity = 0.65 + Math.sin(clockT * 6) * 0.25;
@@ -1302,7 +1302,7 @@ const ptrUp = e => {
     return;
   }
   const cp = camPtrs.get(e.pointerId);
-  if (cp && camPtrs.size === 1 && performance.now() - cp.t < 320 && Math.hypot(cp.x - cp.sx, cp.y - cp.sy) < 14) attack(); // タップで攻撃
+  if (cp && camPtrs.size === 1 && performance.now() - cp.t < 450 && Math.hypot(cp.x - cp.sx, cp.y - cp.sy) < 24) attack(); // タップで攻撃（ゆっくり・少しずれたタップでもOK） // タップで攻撃
   camPtrs.delete(e.pointerId);
   pinchPrev = camPtrs.size === 2 ? span() : 0;
 };
@@ -1950,13 +1950,17 @@ function hurt(n, src = santa.pos) {
   if (php <= 0) defeat();
 }
 function attack() {
-  if (!started || cine || modalOpen || hatching || !save.sword || player.carrying || f2.carry || player.atkCd > 0) return;
+  if (!started || cine || modalOpen || hatching || !save.sword || player.carrying) return;
+  if (player.atkCd > 0) { player.atkQ = player.atkCd < 0.2; return; } // 連打の取りこぼしを防ぐ先行入力
+  player.atkQ = false;
   player.swing = 0.28; player.atkCd = 0.36;
   sfx.swing();
   if (boss.active && boss.phase === 3 && f2rd.g.parent && f2.rdSt !== 'stun') {
+    // トナカイは体が長いので判定を広めに。バリア中はサンタより優先（闇のプレゼントを運んでいる間も吹っ飛ばせる）
     const dr = distXZ(f2rd.g.position, player.g.position);
-    if (dr < 4.8 && dr <= distXZ(santa.pos, player.g.position)) { faceTo(player.g, f2rd.g.position); knockReindeer(); return; }
+    if (dr < 5.4 && (f2.shield || f2.carry || dr <= distXZ(santa.pos, player.g.position))) { faceTo(player.g, f2rd.g.position); knockReindeer(); return; }
   }
+  if (f2.carry) return;
   if (boss.active && boss.phase >= 2) {
     const d = distXZ(santa.pos, player.g.position);
     if (d < 4.8) {
@@ -2601,7 +2605,7 @@ async function finale() {
     shake = 0.3 + k * 1.0;
     if (k > 0.45 && k < 0.47) camShot(V3(pp.x + 2.2, 1.4, pp.z + 4.2), V3(0, 7.5, -64)); // ちっぽけなけいと、巨大な闇の弾
   });
-  await say(PLAYER_NAME, 'う……うわああっ……！！', { auto: 1100, shake: true });
+  await say(PLAYER_NAME, 'はわわ……はわわ……', { auto: 1500, shake: true });
   // --- 発射 ---
   const dir = V3(b.x - pp.x, 0, b.z - pp.z).normalize();
   const domeC = pp.clone().addScaledVector(dir, 1.1);
@@ -2815,7 +2819,7 @@ function updateBossWorld(dt) {
   updateOrbit(dt);
   updateAura(dt);
   // 剣をふる
-  if (player.atkCd > 0) player.atkCd -= dt;
+  if (player.atkCd > 0) { player.atkCd -= dt; if (player.atkCd <= 0 && player.atkQ) { player.atkQ = false; player.atkCd = 0; attack(); } }
   if (save.sword && !player.carrying) {
     if (player.swing > 0) {
       player.swing = Math.max(0, player.swing - dt);
