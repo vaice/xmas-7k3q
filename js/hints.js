@@ -3,9 +3,9 @@ const K = "kei-merry-xmas-2026";
 export const HINTS = [
   "OBIAWQ4NkfDrzvn6gvKT0bG00OLliq//jdT5mqzejuDMzrC40bftitWs",
   "iObAzu7WkfHwzvrWgvCG0bGc0tPIiq//jdT5mqzejuDMzrC40bftitWs",
+  "iObwzu7mkfHwzvnDhcum0bKg3s3uiqzLhvPNmq/wjuD1wo6x",
   "iOb4zu70kfPXy+PVh+Wj0bGc1evkjJPhhvD/mqzWi8LpzrCi1LjJhui6juTUkfiSm+/pkKy03463",
   "jNHky+XdkfPXy9v3gvKD1oi41en3gYvmhvPUmqzHjuP7zrO23Yrq",
-  "iObwzu7mkfHwzvnDhcum0bKg3s3uiqzLhvPNmq/wjuD1wo6x",
   "iObvzu7WkfHxzvnDhcuA0bGc1erJiqzphvPimq/zjuDMzrOe1o7Ghuu/i+vQkfi6m+zHkKyN07C+iOTvwtHk"
 ];
 export function decodeHint(s) {

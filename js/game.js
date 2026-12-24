@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { HINTS, decodeHint } from './hints.js?v=29';
-import { createMusic } from './music.js?v=29';
+import { HINTS, decodeHint } from './hints.js?v=30';
+import { createMusic } from './music.js?v=30';
 
 // =====================================================================
 // 設定
